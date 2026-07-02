@@ -22,6 +22,8 @@ import re
 import io
 import uuid
 import zipfile
+import pypdfium2 as pdfium
+from PIL import Image
 
 # ──────────────────────────────────────────
 # CONFIG (via env vars)
@@ -299,6 +301,22 @@ def guess_mime_by_ext(filename: str) -> str:
     }.get(ext, "application/octet-stream")
 
 
+def render_pdf_thumb(pdf_bytes: bytes, target_w: int = 640) -> bytes:
+    """Renderiza a 1ª página do PDF como PNG (miniatura para os cards).
+    Fundo branco (fill_color opaco) e RGB para um PNG leve e sem alfa."""
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    try:
+        page = pdf[0]
+        pil = page.render(scale=2, fill_color=(255, 255, 255, 255)).to_pil().convert("RGB")
+    finally:
+        pdf.close()
+    if pil.width > target_w:
+        pil = pil.resize((target_w, round(pil.height * target_w / pil.width)))
+    buf = io.BytesIO()
+    pil.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 ZIP_ROLE_BY_EXT = {".rtm": "main", ".lab": "extra", ".pdf": "pdf"}
 ZIP_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 
@@ -477,7 +495,10 @@ async def list_reports(
                COUNT(f.id) AS file_count,
                (SELECT pf.id FROM report_files pf
                  WHERE pf.report_id = r.id AND pf.role = 'img'
-                 LIMIT 1) AS preview_id
+                 LIMIT 1) AS preview_id,
+               (SELECT pf.id FROM report_files pf
+                 WHERE pf.report_id = r.id AND pf.role = 'pdf'
+                 LIMIT 1) AS pdf_id
         FROM reports r
         LEFT JOIN report_files f ON f.report_id = r.id
         WHERE {' AND '.join(filters)}
@@ -760,6 +781,45 @@ async def view_file(
         media_type=served_mime,
         headers={
             "Content-Disposition": content_disposition(filename, as_attachment),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+# Miniatura (1ª página) do PDF — usada como capa dos cards.
+# Renderiza sob demanda e cacheia no MinIO (chave derivada do storage_key,
+# que muda a cada upload, invalidando o cache quando o PDF é substituído).
+@app.get("/api/files/pdfthumb/{file_id}")
+async def pdf_thumbnail(
+    file_id: int,
+    user: dict = Depends(current_user_optional),
+    conn=Depends(get_db),
+):
+    row = await conn.fetchrow(
+        "SELECT storage_key, role FROM report_files WHERE id=$1", file_id
+    )
+    if not row or row["role"] != "pdf":
+        raise HTTPException(404, "PDF não encontrado")
+
+    thumb_key = row["storage_key"] + ".thumb.png"
+    try:
+        data = await run_in_threadpool(_get_object, thumb_key)  # cache hit
+    except ClientError:
+        try:
+            pdf_bytes = await run_in_threadpool(_get_object, row["storage_key"])
+        except ClientError:
+            raise HTTPException(404, "PDF não encontrado no storage")
+        try:
+            data = await run_in_threadpool(render_pdf_thumb, pdf_bytes)
+        except Exception:
+            raise HTTPException(422, "Não foi possível gerar a miniatura do PDF")
+        await run_in_threadpool(_put_object, data, thumb_key, "image/png")
+
+    return StreamingResponse(
+        iter([data]),
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=86400",
             "X-Content-Type-Options": "nosniff",
         },
     )

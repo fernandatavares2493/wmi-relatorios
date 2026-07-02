@@ -784,9 +784,11 @@ function renderGrid(reports) {
   grid.innerHTML = reports.map(r => {
     const cc = catColor(r.category);
     const dt = new Date(r.created_at).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'});
-    const prev = r.preview_id
-      ? `<img src="/api/files/view/${r.preview_id}" alt="preview">`
-      : `<div class="rcard-ph"><div class="rcard-ph-icon">📊</div><span class="rcard-ph-label">${esc(r.category)}</span></div>`;
+    const prev = r.pdf_id
+      ? `<img src="/api/files/pdfthumb/${r.pdf_id}" alt="prévia do relatório" loading="lazy">`
+      : r.preview_id
+        ? `<img src="/api/files/view/${r.preview_id}" alt="preview" loading="lazy">`
+        : `<div class="rcard-ph"><div class="rcard-ph-icon">📊</div><span class="rcard-ph-label">${esc(r.category)}</span></div>`;
     const adminBtns = ME.is_admin ? `
           <div class="rcard-btns">
             <button class="btn btn-ghost btn-xs" onclick="event.stopPropagation();editReport('${r.id}')">✏️</button>
