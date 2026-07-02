@@ -229,10 +229,25 @@ textarea.finput{resize:vertical;min-height:72px}
 .dfile-icon{font-size:1.4rem}
 .dfile-info{flex:1}
 .dfile-label{font-size:var(--font-size-sm);font-weight:500;color:var(--color-gray-100)}
+.dfile-tag{display:inline-block;font-size:var(--font-size-xs);font-weight:600;color:var(--color-blue-300);
+  background:rgba(37,99,235,0.12);border-radius:var(--radius-full);padding:1px var(--space-2);margin-left:var(--space-2)}
+.detail-layout{display:grid;grid-template-columns:1fr;gap:var(--space-6);align-items:start}
+.detail-layout.has-preview{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.detail-preview{position:sticky;top:0}
+.pdf-frame{width:100%;height:74vh;border:1px solid var(--glass-border);border-radius:var(--radius-lg);background:#fff}
+@media(max-width:860px){.detail-layout.has-preview{grid-template-columns:1fr}.pdf-frame{height:60vh}}
 .dfile-name{font-size:var(--font-size-xs);color:var(--color-gray-500);margin-top:1px}
 .sec-label{font-size:var(--font-size-xs);font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--color-gray-500);margin-bottom:var(--space-3)}
 .desc-box{background:var(--glass-bg);border:1px solid var(--glass-border);border-radius:var(--radius-lg);
   padding:var(--space-4);font-size:var(--font-size-sm);color:var(--color-gray-300);line-height:1.7;margin-bottom:var(--space-5)}
+.guide-box{background:rgba(37,99,235,0.08);border:1px solid rgba(37,99,235,0.3);border-radius:var(--radius-lg);
+  padding:var(--space-4);margin:var(--space-5) 0}
+.guide-box .guide-title{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-size-sm);
+  font-weight:600;color:var(--color-blue-300);margin-bottom:var(--space-3)}
+.guide-box ol{margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:var(--space-2)}
+.guide-box li{font-size:var(--font-size-sm);color:var(--color-gray-300);line-height:1.6}
+.guide-path{display:inline-block;background:rgba(255,255,255,0.06);border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm);padding:1px var(--space-2);font-weight:600;color:var(--color-gray-100)}
 .cat-mgmt-list{display:flex;flex-direction:column;gap:var(--space-2);margin-bottom:var(--space-5)}
 .cat-mgmt-item{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);
   background:var(--glass-bg);border:1px solid var(--glass-border);border-radius:var(--radius-lg);padding:var(--space-3) var(--space-4)}
@@ -424,6 +439,9 @@ textarea.finput{resize:vertical;min-height:72px}
         </div>
         <div class="fg"><label class="flabel">Descrição</label>
           <textarea class="finput" id="s-desc" placeholder="Objetivo e conteúdo..."></textarea></div>
+        <div class="fg"><label class="flabel">Palavras-chave</label>
+          <input type="text" class="finput" id="s-keywords" placeholder="Ex: fila, atendimento, senha, guichê, tempo de espera">
+          <div style="font-size:var(--font-size-xs);color:var(--color-gray-500);margin-top:var(--space-1)">Separe por vírgulas — ajuda os clientes a encontrar o relatório na busca.</div></div>
         <div class="frow">
           <div class="fg" style="margin:0"><label class="flabel">Responsável</label>
             <input type="text" class="finput" id="s-author" placeholder="Nome ou departamento"></div>
@@ -804,7 +822,20 @@ async function openDetail(id) {
         <button class="btn btn-ghost btn-md" onclick="editReport('${r.id}')">✏️ Editar</button>
         <button class="btn btn-danger btn-md" onclick="delReport('${r.id}')">🗑 Excluir</button>
       </div>` : '';
-    document.getElementById('d-body').innerHTML = `
+    const hasRtm = r.files.some(f => f.role === 'main');
+    const hasLab = r.files.some(f => f.role === 'extra');
+    const pdfFile = r.files.find(f => f.role === 'pdf');
+    const bundleLabel = (hasRtm && hasLab) ? 'RTM + LAB' : (hasRtm ? 'RTM' : 'LAB');
+    const autolacGuide = (hasRtm || hasLab) ? `
+      <div class="guide-box">
+        <div class="guide-title">📥 Como usar este relatório no Autolac</div>
+        <ol>
+          <li>Baixe o pacote <strong>${bundleLabel}</strong> no botão acima (um único arquivo .zip).</li>
+          ${hasRtm ? `<li><strong>Importe o RTM:</strong> <span class="guide-path">Configurações › Sistema › Relatórios Personalizados › Importar Relatórios</span></li>` : ''}
+          ${hasLab ? `<li><strong>Anexe o LAB:</strong> <span class="guide-path">Configurações › Sistema › Relatórios Personalizados › Cadastro de Relatórios Personalizados</span></li>` : ''}
+        </ol>
+      </div>` : '';
+    const detailMain = `
       ${imgFile?`<div class="dpreview"><img src="/api/files/view/${imgFile.id}" onerror="this.parentElement.style.display='none'"></div>`:''}
       ${r.description?`<div class="sec-label">Descrição</div><div class="desc-box">${esc(r.description)}</div>`:''}
       <div class="dgrid">
@@ -813,22 +844,38 @@ async function openDetail(id) {
       <div class="di"><label>Aplicação</label><p>${r.application?`<span class="app-badge">⚙ ${esc(r.application)}</span>`:'—'}</p></div>
         <div class="di"><label>Publicado em</label><p>${dt}</p></div>
         <div class="di"><label>Arquivos</label><p>${r.files.length}</p></div>
+        ${r.keywords?`<div class="di" style="grid-column:1/-1"><label>Palavras-chave</label><p>${esc(r.keywords)}</p></div>`:''}
       </div>
       <div class="sec-label">Arquivos para Download</div>
-      <div class="dfiles">${r.files.map(f=>`
+      ${(hasRtm||hasLab)?`<a href="${API}/api/reports/${r.id}/bundle" class="btn btn-primary btn-md" style="width:100%;margin-bottom:var(--space-4)" download>⬇ Baixar ${bundleLabel} (.zip)</a>`:''}
+      <div class="dfiles">${r.files.map(f=>{
+        const isTech = (f.role==='main'||f.role==='extra');
+        const canView = (f.role==='pdf'||f.role==='img');
+        return `
         <div class="dfile">
           <span class="dfile-icon">${fIcon(f.mime_type,f.original_name)}</span>
           <div class="dfile-info">
-            <div class="dfile-label">${esc(roles[f.role]||f.role)}</div>
+            <div class="dfile-label">${esc(roles[f.role]||f.role)}${isTech?' <span class="dfile-tag">no .zip acima</span>':''}</div>
             <div class="dfile-name">${esc(f.original_name)} · ${fmtBytes(f.size_bytes)}</div>
           </div>
           <div style="display:flex;gap:var(--space-2)">
-            ${(f.role==='pdf'||f.role==='img')?`<button class="btn btn-ghost btn-sm" onclick="openViewerById(${f.id})">👁 Ver</button>`:''}
-            <a href="${API}${f.download_url}" class="btn btn-secondary btn-sm">⬇ Baixar</a>
+            ${canView?`<button class="btn btn-ghost btn-sm" onclick="openViewerById(${f.id})">👁 Ver</button>`:''}
+            ${isTech?'':`<a href="${API}${f.download_url}" class="btn btn-secondary btn-sm">⬇ Baixar</a>`}
           </div>
-        </div>`).join('')}
+        </div>`;}).join('')}
       </div>
+      ${autolacGuide}
       ${adminActions}`;
+    const detailPreview = pdfFile ? `
+      <div class="detail-preview">
+        <div class="sec-label">Pré-visualização — Simulação PDF</div>
+        <iframe class="pdf-frame" src="${API}/api/files/view/${pdfFile.id}#toolbar=0&navpanes=0&view=FitH" title="Simulação em PDF"></iframe>
+      </div>` : '';
+    const modalEl = document.querySelector('#ov-detail .modal');
+    if (modalEl) modalEl.className = 'modal ' + (pdfFile ? 'modal-xl' : 'modal-md');
+    document.getElementById('d-body').innerHTML = pdfFile
+      ? `<div class="detail-layout has-preview"><div class="detail-main">${detailMain}</div>${detailPreview}</div>`
+      : detailMain;
     openOv('ov-detail');
   } catch(e) { showApiError('Erro ao carregar detalhes.'); }
 }
@@ -893,7 +940,7 @@ function clearZip(){
 // ── SINGLE ────────────────────────────────────────────────
 function resetSingle() {
   SP={main:null,extra:null,pdf:null,img:null};
-  ['s-name','s-desc','s-author'].forEach(id=>document.getElementById(id).value='');
+  ['s-name','s-desc','s-author','s-keywords'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('s-app').value='';
   document.getElementById('s-cat').value='';
   ['main','extra','pdf','img'].forEach(k => {
@@ -957,6 +1004,7 @@ async function saveSingle() {
     fd.append('description',document.getElementById('s-desc').value.trim());
     fd.append('author',document.getElementById('s-author').value.trim());
     fd.append('application',document.getElementById('s-app').value);
+    fd.append('keywords',document.getElementById('s-keywords').value.trim());
     if(useZip) {
       fd.append('bundle', SPzip);
       if(SP.pdf) fd.append('pdf_file', SP.pdf);
@@ -992,6 +1040,7 @@ async function editReport(id) {
     document.getElementById('s-desc').value=r.description||'';
     document.getElementById('s-author').value=r.author||'';
     document.getElementById('s-app').value=r.application||'';
+    document.getElementById('s-keywords').value=r.keywords||'';
     const roles={main:'Arquivo RTM',extra:'Arquivo LAB',pdf:'Simulação PDF',img:'Print da Tela de Filtro'};
     r.files.forEach(f=>{
       const sl=document.getElementById('slot-'+f.role); if(!sl) return;
@@ -1102,8 +1151,9 @@ function renderQueue() {
 }
 function attSlot(itemId,key,icon,label,existing) {
   const filled=!!existing;
+  const accept={pdf:'.pdf',img:'image/*'}[key]||'*';
   return `<div class="att-slot ${filled?'filled':''}" id="att-${itemId}-${key}">
-    <input type="file" accept="*"
+    <input type="file" accept="${accept}"
       onchange="bAtt('${itemId}','${key}',this)">
     <span class="att-slot-icon">${filled?fIcon(existing.type,existing.name):icon}</span>
     <span class="att-slot-lbl">${filled?esc(trunc(existing.name,16)):label}</span>

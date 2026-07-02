@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS user_roles (
 CREATE INDEX IF NOT EXISTS idx_report_files_report ON report_files(report_id);
 CREATE INDEX IF NOT EXISTS idx_reports_category ON reports(category);
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS application TEXT DEFAULT '';
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS keywords TEXT DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_reports_created ON reports(created_at DESC);
 
 -- Categorias padrão WMI
@@ -460,7 +461,9 @@ async def list_reports(
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         params.append(like)
         filters.append(
-            f"(r.name ILIKE ${len(params)} ESCAPE '\\' OR r.description ILIKE ${len(params)} ESCAPE '\\')"
+            f"(r.name ILIKE ${len(params)} ESCAPE '\\' "
+            f"OR r.description ILIKE ${len(params)} ESCAPE '\\' "
+            f"OR r.keywords ILIKE ${len(params)} ESCAPE '\\')"
         )
     if category:
         params.append(category)
@@ -501,6 +504,47 @@ async def get_report(report_id: str, user: dict = Depends(current_user_optional)
 
 
 # ──────────────────────────────────────────
+# REPORTS — DOWNLOAD BUNDLE (RTM + LAB num único .zip)
+# Evita que o cliente precise baixar RTM e LAB separadamente.
+# ──────────────────────────────────────────
+@app.get("/api/reports/{report_id}/bundle")
+async def download_bundle(report_id: str, user: dict = Depends(current_user_optional), conn=Depends(get_db)):
+    ruuid = parse_uuid(report_id)
+    rep = await conn.fetchrow("SELECT name FROM reports WHERE id=$1", ruuid)
+    if not rep:
+        raise HTTPException(404, "Relatório não encontrado")
+    files = await conn.fetch(
+        "SELECT role, original_name, storage_key FROM report_files "
+        "WHERE report_id=$1 AND role IN ('main','extra') ORDER BY role", ruuid,
+    )
+    if not files:
+        raise HTTPException(404, "Este relatório não possui arquivos RTM/LAB para download.")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        used = set()
+        for f in files:
+            try:
+                data = await run_in_threadpool(_get_object, f["storage_key"])
+            except ClientError:
+                continue  # ignora arquivo faltante no storage; segue com o resto
+            arcname = safe_storage_name(f["original_name"])
+            if arcname in used:
+                arcname = f'{f["role"]}-{arcname}'
+            used.add(arcname)
+            zf.writestr(arcname, data)
+    payload = buf.getvalue()
+    zip_name = f'{clean_display_name(rep["name"])}.zip'
+    return StreamingResponse(
+        iter([payload]),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": content_disposition(zip_name, True),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+# ──────────────────────────────────────────
 # REPORTS — CREATE
 # ──────────────────────────────────────────
 @app.post("/api/reports")
@@ -510,6 +554,7 @@ async def create_report(
     description: str = Form(""),
     author:      str = Form(""),
     application: str = Form(""),
+    keywords:    str = Form(""),
     main_file:   UploadFile = File(...),
     extra_file:  Optional[UploadFile] = File(None),
     pdf_file:    Optional[UploadFile] = File(None),
@@ -535,10 +580,10 @@ async def create_report(
 
         async with conn.transaction():
             await conn.execute(
-                """INSERT INTO reports (id, name, description, author, category, application)
-                   VALUES ($1, $2, $3, $4, $5, $6)""",
+                """INSERT INTO reports (id, name, description, author, category, application, keywords)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7)""",
                 report_id, name.strip(), description.strip(), author.strip(),
-                category, application.strip(),
+                category, application.strip(), keywords.strip(),
             )
             for role, oname, key, mime, size in files_meta:
                 await conn.execute(
@@ -567,6 +612,7 @@ async def create_report_from_zip(
     description: str = Form(""),
     author:      str = Form(""),
     application: str = Form(""),
+    keywords:    str = Form(""),
     pdf_file:    Optional[UploadFile] = File(None),
     img_file:    Optional[UploadFile] = File(None),
     user: dict = Depends(require_admin),
@@ -601,10 +647,10 @@ async def create_report_from_zip(
 
         async with conn.transaction():
             await conn.execute(
-                """INSERT INTO reports (id, name, description, author, category, application)
-                   VALUES ($1, $2, $3, $4, $5, $6)""",
+                """INSERT INTO reports (id, name, description, author, category, application, keywords)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7)""",
                 report_id, report_name, description.strip(), author.strip(),
-                category, application.strip(),
+                category, application.strip(), keywords.strip(),
             )
             for role, oname, key, mime, size in files_meta:
                 await conn.execute(
@@ -632,6 +678,7 @@ async def update_report(
     description: Optional[str] = Form(None),
     author:      Optional[str] = Form(None),
     application: Optional[str] = Form(None),
+    keywords:    Optional[str] = Form(None),
     main_file:   Optional[UploadFile] = File(None),
     extra_file:  Optional[UploadFile] = File(None),
     pdf_file:    Optional[UploadFile] = File(None),
@@ -649,7 +696,7 @@ async def update_report(
     updates, params = [], []
     for field, val in [("name", name), ("category", category),
                        ("description", description), ("author", author),
-                       ("application", application)]:
+                       ("application", application), ("keywords", keywords)]:
         if val is not None:
             params.append(val.strip())
             updates.append(f"{field}=${len(params)}")
