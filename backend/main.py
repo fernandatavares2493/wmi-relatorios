@@ -504,47 +504,6 @@ async def get_report(report_id: str, user: dict = Depends(current_user_optional)
 
 
 # ──────────────────────────────────────────
-# REPORTS — DOWNLOAD BUNDLE (RTM + LAB num único .zip)
-# Evita que o cliente precise baixar RTM e LAB separadamente.
-# ──────────────────────────────────────────
-@app.get("/api/reports/{report_id}/bundle")
-async def download_bundle(report_id: str, user: dict = Depends(current_user_optional), conn=Depends(get_db)):
-    ruuid = parse_uuid(report_id)
-    rep = await conn.fetchrow("SELECT name FROM reports WHERE id=$1", ruuid)
-    if not rep:
-        raise HTTPException(404, "Relatório não encontrado")
-    files = await conn.fetch(
-        "SELECT role, original_name, storage_key FROM report_files "
-        "WHERE report_id=$1 AND role IN ('main','extra') ORDER BY role", ruuid,
-    )
-    if not files:
-        raise HTTPException(404, "Este relatório não possui arquivos RTM/LAB para download.")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        used = set()
-        for f in files:
-            try:
-                data = await run_in_threadpool(_get_object, f["storage_key"])
-            except ClientError:
-                continue  # ignora arquivo faltante no storage; segue com o resto
-            arcname = safe_storage_name(f["original_name"])
-            if arcname in used:
-                arcname = f'{f["role"]}-{arcname}'
-            used.add(arcname)
-            zf.writestr(arcname, data)
-    payload = buf.getvalue()
-    zip_name = f'{clean_display_name(rep["name"])}.zip'
-    return StreamingResponse(
-        iter([payload]),
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": content_disposition(zip_name, True),
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
-
-
-# ──────────────────────────────────────────
 # REPORTS — CREATE
 # ──────────────────────────────────────────
 @app.post("/api/reports")

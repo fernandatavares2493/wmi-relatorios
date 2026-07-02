@@ -806,6 +806,23 @@ function renderGrid(reports) {
   }).join('');
 }
 
+// Baixa RTM e LAB direto (arquivos soltos), um após o outro — sem zip.
+// O navegador pode pedir permissão para "baixar vários arquivos" na 1ª vez.
+function downloadTechFiles() {
+  const files = ((curDetailReport && curDetailReport.files) || [])
+    .filter(f => f.role === 'main' || f.role === 'extra');
+  files.forEach((f, i) => {
+    setTimeout(() => {
+      const a = document.createElement('a');
+      a.href = API + f.download_url;
+      a.download = f.original_name || '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }, i * 600);
+  });
+}
+
 // ── DETAIL ────────────────────────────────────────────────
 async function openDetail(id) {
   try {
@@ -830,7 +847,7 @@ async function openDetail(id) {
       <div class="guide-box">
         <div class="guide-title">📥 Como usar este relatório no Autolac</div>
         <ol>
-          <li>Baixe o pacote <strong>${bundleLabel}</strong> no botão acima (um único arquivo .zip).</li>
+          <li>Baixe o <strong>${bundleLabel}</strong> no botão acima (os arquivos baixam juntos, já prontos para usar).</li>
           ${hasRtm ? `<li><strong>Importe o RTM:</strong> <span class="guide-path">Configurações › Sistema › Relatórios Personalizados › Importar Relatórios</span></li>` : ''}
           ${hasLab ? `<li><strong>Anexe o LAB:</strong> <span class="guide-path">Configurações › Sistema › Relatórios Personalizados › Cadastro de Relatórios Personalizados</span></li>` : ''}
         </ol>
@@ -847,7 +864,7 @@ async function openDetail(id) {
         ${r.keywords?`<div class="di" style="grid-column:1/-1"><label>Palavras-chave</label><p>${esc(r.keywords)}</p></div>`:''}
       </div>
       <div class="sec-label">Arquivos para Download</div>
-      ${(hasRtm||hasLab)?`<a href="${API}/api/reports/${r.id}/bundle" class="btn btn-primary btn-md" style="width:100%;margin-bottom:var(--space-4)" download>⬇ Baixar ${bundleLabel} (.zip)</a>`:''}
+      ${(hasRtm||hasLab)?`<button type="button" class="btn btn-primary btn-md" style="width:100%;margin-bottom:var(--space-4)" onclick="downloadTechFiles()">⬇ Baixar ${bundleLabel}</button>`:''}
       <div class="dfiles">${r.files.map(f=>{
         const isTech = (f.role==='main'||f.role==='extra');
         const canView = (f.role==='pdf'||f.role==='img');
@@ -855,7 +872,7 @@ async function openDetail(id) {
         <div class="dfile">
           <span class="dfile-icon">${fIcon(f.mime_type,f.original_name)}</span>
           <div class="dfile-info">
-            <div class="dfile-label">${esc(roles[f.role]||f.role)}${isTech?' <span class="dfile-tag">no .zip acima</span>':''}</div>
+            <div class="dfile-label">${esc(roles[f.role]||f.role)}${isTech?' <span class="dfile-tag">baixa no botão acima</span>':''}</div>
             <div class="dfile-name">${esc(f.original_name)} · ${fmtBytes(f.size_bytes)}</div>
           </div>
           <div style="display:flex;gap:var(--space-2)">
