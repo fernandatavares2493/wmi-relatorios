@@ -855,7 +855,7 @@ async function openDetail(id) {
         </ol>
       </div>` : '';
     const detailMain = `
-      ${imgFile?`<div class="dpreview"><img src="/api/files/view/${imgFile.id}" onerror="this.parentElement.style.display='none'"></div>`:''}
+      ${(imgFile && !pdfFile)?`<div class="dpreview"><img src="/api/files/view/${imgFile.id}" onerror="this.parentElement.style.display='none'"></div>`:''}
       ${r.description?`<div class="sec-label">Descrição</div><div class="desc-box">${esc(r.description)}</div>`:''}
       <div class="dgrid">
         <div class="di"><label>Categoria</label><p data-cc="${esc(cc)}">${esc(r.category)}</p></div>
