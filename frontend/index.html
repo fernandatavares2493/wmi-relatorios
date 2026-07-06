@@ -462,7 +462,7 @@ textarea.finput{resize:vertical;min-height:72px}
         </div>
         <div class="sec-label" id="manual-label" style="margin-bottom:var(--space-2)">Ou envie os arquivos manualmente</div>
         <div class="file-slots" id="file-slots">
-          <div class="file-slot" id="slot-main" onclick="document.getElementById('fi-main').click()"
+          <div class="file-slot" id="slot-main"
             ondragover="slotDrag(event,'slot-main')" ondragleave="slotLeave('slot-main')"
             ondrop="slotDrop(event,'fi-main','main')">
             <input type="file" id="fi-main" onchange="pickSlot(this,'main')"
@@ -471,7 +471,7 @@ textarea.finput{resize:vertical;min-height:72px}
             <span class="file-slot-icon">📄</span>
             <span class="file-slot-label">Template do relatório (.rtm)</span>
           </div>
-          <div class="file-slot" id="slot-extra" onclick="document.getElementById('fi-extra').click()"
+          <div class="file-slot" id="slot-extra"
             ondragover="slotDrag(event,'slot-extra')" ondragleave="slotLeave('slot-extra')"
             ondrop="slotDrop(event,'fi-extra','extra')">
             <input type="file" id="fi-extra" onchange="pickSlot(this,'extra')"
@@ -480,7 +480,7 @@ textarea.finput{resize:vertical;min-height:72px}
             <span class="file-slot-icon">🔬</span>
             <span class="file-slot-label">Dados do relatório (.lab)</span>
           </div>
-          <div class="file-slot" id="slot-pdf" onclick="document.getElementById('fi-pdf').click()"
+          <div class="file-slot" id="slot-pdf"
             ondragover="slotDrag(event,'slot-pdf')" ondragleave="slotLeave('slot-pdf')"
             ondrop="slotDrop(event,'fi-pdf','pdf')">
             <input type="file" id="fi-pdf" onchange="pickSlot(this,'pdf')" accept=".pdf">
@@ -488,7 +488,7 @@ textarea.finput{resize:vertical;min-height:72px}
             <span class="file-slot-icon">📋</span>
             <span class="file-slot-label">Opcional</span>
           </div>
-          <div class="file-slot" id="slot-img" onclick="document.getElementById('fi-img').click()"
+          <div class="file-slot" id="slot-img"
             ondragover="slotDrag(event,'slot-img')" ondragleave="slotLeave('slot-img')"
             ondrop="slotDrop(event,'fi-img','img')">
             <input type="file" id="fi-img" onchange="pickSlot(this,'img')" accept="image/*">
