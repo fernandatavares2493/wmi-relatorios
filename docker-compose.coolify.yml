@@ -64,6 +64,8 @@ services:
       ADMIN_EMAILS:          ${ADMIN_EMAILS:-fernandaferreira@wmi.solutions}
       MAX_UPLOAD_MB:         ${MAX_UPLOAD_MB:-50}
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET}
+      # Chave da API da Anthropic (chat "Criar meu relatório"). Vazia = IA desligada.
+      ANTHROPIC_API_KEY:     ${ANTHROPIC_API_KEY:-}
     mem_limit: 512m
     cpus: 0.5
     depends_on:

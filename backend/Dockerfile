@@ -13,7 +13,7 @@ USER appuser
 WORKDIR /app
 
 COPY --from=builder /root/.local /home/appuser/.local
-COPY --chown=appuser:appuser main.py .
+COPY --chown=appuser:appuser main.py ai_chat.py ./
 
 ENV PATH=/home/appuser/.local/bin:$PATH
 

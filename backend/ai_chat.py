@@ -1,0 +1,749 @@
+"""
+Chat "Criar meu relatório" — conversa com a IA (Claude + skill autolac-relatorios)
+que gera o par .rtm + .lab do Autolac.
+
+Funciona em dois modos, decididos em tempo de execução:
+  • IA ligada  — ANTHROPIC_API_KEY definida E skill enviada pelo admin. Cada mensagem
+    do usuário dispara um turno do Claude em segundo plano (o front consulta o
+    status a cada poucos segundos), com a skill carregada num container de
+    execução de código. Arquivos que a skill gera em $OUTPUT_DIR viram downloads.
+  • IA desligada — a conversa vira um pedido para o suporte: as mensagens ficam
+    "aguardando suporte" e um admin responde (texto + arquivos) pelo próprio portal.
+
+O módulo não importa nada de main.py: main chama build_router(...) passando as
+dependências de auth/DB e as funções de storage.
+"""
+import asyncio
+import io
+import json
+import logging
+import os
+import re
+import tempfile
+import uuid
+import zipfile
+from typing import Callable, List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
+
+log = logging.getLogger("ai_chat")
+
+# ──────────────────────────────────────────
+# CONFIG
+# ──────────────────────────────────────────
+ANTHROPIC_API_KEY  = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+AI_MODEL           = os.environ.get("AI_MODEL", "claude-opus-5-5")
+AI_EFFORT          = os.environ.get("AI_EFFORT", "high")          # low|medium|high|xhigh|max
+AI_CODE_EXEC_TOOL  = os.environ.get("AI_CODE_EXEC_TOOL", "code_execution_20250825")
+AI_DAILY_MSG_LIMIT = int(os.environ.get("AI_DAILY_MSG_LIMIT", "40"))  # por usuário (admins isentos)
+AI_MAX_CONTINUES   = 8          # limite de pause_turn por mensagem
+AI_MAX_FILE_MB     = 20         # por arquivo gerado/anexado
+MAX_SKILL_MB       = 30         # limite da API de Skills (descompactado)
+MAX_MESSAGE_CHARS  = 20000      # cliente costuma colar resultado de consulta
+
+SKILL_FOLDER_DEFAULT = "autolac-relatorios"
+
+SYSTEM_PROMPT = """Você é o assistente de criação de relatórios do Portal de Relatórios da WMI, para o sistema Autolac (laboratórios de análises clínicas). Siga a skill autolac-relatorios para entender o pedido, levantar o banco, escrever o SQL e gerar os arquivos.
+
+Quem conversa com você pode ser um cliente (pessoa do laboratório, muitas vezes sem conhecimento técnico) ou um analista da WMI. Escreva em português do Brasil, com frases curtas e linguagem simples.
+
+Regras desta conversa:
+- Você não tem acesso ao banco do cliente. Quando precisar de uma informação do banco, mande UMA consulta pronta dentro de um bloco ```sql, diga em uma frase o que ela verifica e peça para a pessoa rodar e colar o resultado aqui no chat.
+- Faça no máximo uma rodada de perguntas por vez. Se um ponto for ambíguo, adote o padrão mais seguro, siga e diga a premissa.
+- A entrega é sempre o par .rtm + .lab (ou só o .rtm, nos casos em que a skill diz isso). Para que o portal receba os arquivos, copie-os para o diretório $OUTPUT_DIR no mesmo comando que os gera ou confere, e liste o diretório. Exemplo: cp Relatorio.rtm Relatorio.lab "$OUTPUT_DIR/" && ls "$OUTPUT_DIR". Arquivos fora de $OUTPUT_DIR não chegam à pessoa. Sempre que corrigir algo, envie de novo os arquivos completos.
+- Não fale de $OUTPUT_DIR, container, scripts internos ou da skill com a pessoa. Diga apenas que os arquivos estão disponíveis para baixar logo abaixo da mensagem.
+- Ao entregar, inclua um passo a passo curto de como importar no Autolac, as premissas que você adotou e um pedido para testar e colar aqui qualquer erro que aparecer.
+- Se o pedido não for sobre relatórios do Autolac, explique com gentileza que este chat só ajuda com isso.
+- Se você não conseguir resolver, sugira o botão "Pedir ajuda ao suporte" desta tela."""
+
+MIME_BY_EXT = {
+    ".rtm": "application/octet-stream", ".lab": "application/octet-stream",
+    ".sql": "text/plain", ".txt": "text/plain", ".csv": "text/csv",
+    ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
+    ".zip": "application/zip", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS ai_skill (
+    id           SERIAL PRIMARY KEY,
+    filename     TEXT NOT NULL,
+    storage_key  TEXT NOT NULL,
+    size_bytes   BIGINT,
+    skill_name   TEXT,
+    anthropic_skill_id   TEXT,
+    anthropic_version_id TEXT,
+    sync_error   TEXT,
+    uploaded_by  TEXT,
+    created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ai_conversations (
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_email     TEXT NOT NULL,
+    title          TEXT NOT NULL,
+    -- idle | processing | waiting_support | error
+    status         TEXT NOT NULL DEFAULT 'idle',
+    help_requested BOOLEAN NOT NULL DEFAULT FALSE,
+    container_id   TEXT,
+    last_error     TEXT,
+    published_report_id UUID,
+    created_at     TIMESTAMPTZ DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+    id              SERIAL PRIMARY KEY,
+    conversation_id UUID NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+    -- user | assistant | support | note
+    role            TEXT NOT NULL,
+    author          TEXT,
+    text            TEXT NOT NULL DEFAULT '',
+    api_content     JSONB,           -- conteúdo bruto da resposta do Claude (replay)
+    created_at      TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ai_files (
+    id              SERIAL PRIMARY KEY,
+    conversation_id UUID NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+    message_id      INT REFERENCES ai_messages(id) ON DELETE CASCADE,
+    original_name   TEXT NOT NULL,
+    storage_key     TEXT NOT NULL,
+    mime_type       TEXT,
+    size_bytes      BIGINT,
+    created_at      TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_conv_user    ON ai_conversations(user_email, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_msg_conv     ON ai_messages(conversation_id, id);
+CREATE INDEX IF NOT EXISTS idx_ai_files_conv   ON ai_files(conversation_id);
+"""
+
+
+# ──────────────────────────────────────────
+# HELPERS PUROS
+# ──────────────────────────────────────────
+def key_configured() -> bool:
+    return bool(ANTHROPIC_API_KEY)
+
+
+def _safe_name(name: str) -> str:
+    base = os.path.basename((name or "").replace("\\", "/"))
+    base = re.sub(r"[^A-Za-z0-9._-]", "_", base).strip("._")
+    return (base or "arquivo")[:120]
+
+
+def _display_name(name: str) -> str:
+    return re.sub(r"[\r\n\x00-\x1f\x7f/\\]", "", (name or "")).strip()[:200] or "arquivo"
+
+
+def _mime(name: str) -> str:
+    return MIME_BY_EXT.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
+
+
+def _iso(dt):
+    return dt.isoformat() if dt else None
+
+
+def parse_skill_zip(data: bytes):
+    """Valida o .skill (zip) e devolve (lista de (caminho, bytes), nome_da_skill).
+    Garante uma pasta raiz única contendo SKILL.md, como a API de Skills exige."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise HTTPException(400, "Arquivo inválido: o .skill precisa ser um zip")
+
+    entries, total = [], 0
+    for info in zf.infolist():
+        name = info.filename.replace("\\", "/")
+        if info.is_dir() or "__MACOSX" in name or name.split("/")[-1].startswith("."):
+            continue
+        if ".." in name.split("/") or name.startswith("/"):
+            raise HTTPException(400, "O .skill contém caminhos inválidos")
+        total += info.file_size
+        if total > MAX_SKILL_MB * 1024 * 1024:
+            raise HTTPException(413, f"A skill passa do limite de {MAX_SKILL_MB} MB")
+        entries.append((name, zf.read(info)))
+
+    skill_md = [n for n, _ in entries if n.split("/")[-1] == "SKILL.md"]
+    if not skill_md:
+        raise HTTPException(400, "O .skill não tem o arquivo SKILL.md")
+    top = min(skill_md, key=lambda n: n.count("/"))
+    prefix = top[: -len("SKILL.md")]            # "" ou "pasta/"
+    if prefix.count("/") > 1:
+        raise HTTPException(400, "SKILL.md precisa estar na raiz ou numa única pasta")
+
+    content = dict(entries)[top].decode("utf-8", errors="replace")
+    m = re.search(r"^name:\s*[\"']?([A-Za-z0-9-]+)", content, re.M)
+    skill_name = m.group(1) if m else SKILL_FOLDER_DEFAULT
+
+    folder = prefix.rstrip("/") or skill_name
+    files = []
+    for name, blob in entries:
+        if prefix and not name.startswith(prefix):
+            continue
+        rel = name[len(prefix):]
+        files.append((f"{folder}/{rel}", blob))
+    return files, skill_name
+
+
+def build_api_messages(rows) -> list:
+    """Monta o histórico para a API a partir das mensagens salvas (append-only).
+    Respostas do Claude voltam exatamente como vieram (api_content); mensagens do
+    suporte entram como fala do usuário, marcadas."""
+    msgs = []
+    for r in rows:
+        role = r["role"]
+        if role == "user":
+            msgs.append({"role": "user", "content": r["text"]})
+        elif role == "support":
+            msgs.append({"role": "user",
+                         "content": f"[Mensagem da equipe de suporte WMI]\n{r['text']}"})
+        elif role == "assistant" and r["api_content"]:
+            content = r["api_content"]
+            if isinstance(content, str):
+                content = json.loads(content)
+            msgs.append({"role": "assistant", "content": content})
+    # A API exige que a conversa comece pelo usuário.
+    while msgs and msgs[0]["role"] != "user":
+        msgs.pop(0)
+    return msgs
+
+
+def extract_text(content: list) -> str:
+    parts = [b.get("text", "") for b in content if b.get("type") == "text"]
+    return "\n\n".join(p.strip() for p in parts if p and p.strip())
+
+
+def extract_file_ids(content: list) -> list:
+    """file_id dos arquivos que a execução de código deixou em $OUTPUT_DIR."""
+    ids = []
+    for item in content:
+        if item.get("type") != "bash_code_execution_tool_result":
+            continue
+        inner = item.get("content") or {}
+        if inner.get("type") != "bash_code_execution_result":
+            continue
+        for f in inner.get("content") or []:
+            if f.get("file_id"):
+                ids.append(f["file_id"])
+    return ids
+
+
+# ──────────────────────────────────────────
+# CHAMADAS SÍNCRONAS À API (rodam em threadpool)
+# ──────────────────────────────────────────
+def _client():
+    import anthropic
+    return anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, max_retries=3, timeout=900.0)
+
+
+def _sync_skill_to_anthropic(files: list, skill_id: Optional[str]):
+    """Cria a skill na API (ou uma nova versão completa). Devolve (skill_id, version_id)."""
+    client = _client()
+    payload = [(path, blob, _mime(path) if not path.endswith(".md") else "text/markdown")
+               for path, blob in files]
+    if skill_id:
+        ver = client.skills.versions.create(skill_id=skill_id, files=payload)
+        version_id = getattr(ver, "version", None) or getattr(ver, "id", None)
+        return skill_id, str(version_id) if version_id else None
+    skill = client.skills.create(files=payload)
+    return skill.id, getattr(skill, "latest_version_id", None)
+
+
+def _stream_message(params: dict) -> dict:
+    client = _client()
+    with client.messages.stream(**params) as stream:
+        msg = stream.get_final_message()
+    return json.loads(msg.to_json())
+
+
+def _call_claude(params: dict) -> dict:
+    """Uma chamada, com nova tentativa sem o container se ele tiver expirado
+    (containers duram 30 dias; um expirado devolve erro em vez de restaurar)."""
+    import anthropic
+    try:
+        return _stream_message(params)
+    except anthropic.BadRequestError as e:
+        if params.get("container", {}).get("id") and "container" in str(e).lower():
+            log.info("container expirado; repetindo sem container")
+            params = dict(params)
+            params["container"] = {k: v for k, v in params["container"].items() if k != "id"}
+            return _stream_message(params)
+        raise
+
+
+def _download_file(file_id: str):
+    """Baixa um arquivo gerado na execução. Devolve (nome, bytes)."""
+    client = _client()
+    meta = client.files.retrieve_metadata(file_id=file_id)
+    content = client.files.download(file_id=file_id)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "f")
+        content.write_to_file(path)
+        with open(path, "rb") as fh:
+            data = fh.read()
+    return meta.filename, data
+
+
+# ──────────────────────────────────────────
+# ROUTER
+# ──────────────────────────────────────────
+def build_router(*, get_pool: Callable, current_user: Callable, put_object: Callable,
+                 get_object: Callable, delete_object: Callable,
+                 content_disposition: Callable) -> APIRouter:
+    router = APIRouter(prefix="/api/ai")
+    running: set = set()   # referências das tasks em segundo plano
+
+    # ── auth ──────────────────────────────
+    async def require_user(user: dict = Depends(current_user)) -> dict:
+        if user.get("anonymous"):
+            raise HTTPException(401, "Faça login para usar o chat")
+        return user
+
+    async def require_admin(user: dict = Depends(current_user)) -> dict:
+        if not user.get("is_admin"):
+            raise HTTPException(403, "Requer login de administrador")
+        return user
+
+    def _conv_uuid(value: str) -> uuid.UUID:
+        try:
+            return uuid.UUID(value)
+        except (ValueError, TypeError):
+            raise HTTPException(400, "ID inválido")
+
+    async def _load_conv(conn, conv_id: uuid.UUID, user: dict):
+        row = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", conv_id)
+        if not row:
+            raise HTTPException(404, "Conversa não encontrada")
+        if row["user_email"] != user["email"] and not user.get("is_admin"):
+            raise HTTPException(404, "Conversa não encontrada")
+        return row
+
+    async def _current_skill(conn):
+        return await conn.fetchrow("SELECT * FROM ai_skill ORDER BY id DESC LIMIT 1")
+
+    async def _ai_enabled(conn) -> bool:
+        if not key_configured():
+            return False
+        skill = await _current_skill(conn)
+        return skill is not None
+
+    async def _serialize(conn, conv) -> dict:
+        msgs = await conn.fetch(
+            "SELECT id, role, author, text, created_at FROM ai_messages "
+            "WHERE conversation_id=$1 ORDER BY id", conv["id"])
+        files = await conn.fetch(
+            "SELECT id, message_id, original_name, size_bytes, created_at FROM ai_files "
+            "WHERE conversation_id=$1 ORDER BY id", conv["id"])
+        by_msg = {}
+        for f in files:
+            by_msg.setdefault(f["message_id"], []).append({
+                "id": f["id"], "name": f["original_name"], "size_bytes": f["size_bytes"],
+                "download_url": f"/api/ai/files/{f['id']}",
+            })
+        out_msgs = []
+        for m in msgs:
+            item_files = by_msg.get(m["id"], [])
+            if m["role"] == "assistant" and not m["text"] and not item_files:
+                continue   # passo intermediário do Claude sem texto para mostrar
+            out_msgs.append({
+                "id": m["id"], "role": m["role"], "author": m["author"],
+                "text": m["text"], "created_at": _iso(m["created_at"]), "files": item_files,
+            })
+        return {
+            "id": str(conv["id"]), "title": conv["title"], "status": conv["status"],
+            "help_requested": conv["help_requested"], "user_email": conv["user_email"],
+            "last_error": conv["last_error"],
+            "published_report_id": str(conv["published_report_id"]) if conv["published_report_id"] else None,
+            "created_at": _iso(conv["created_at"]), "updated_at": _iso(conv["updated_at"]),
+            "messages": out_msgs,
+        }
+
+    async def _store_file(conn, conv_id, message_id, name: str, data: bytes):
+        name = _display_name(name)
+        key = f"ai/{conv_id}/{uuid.uuid4().hex[:12]}-{_safe_name(name)}"
+        await run_in_threadpool(put_object, data, key, _mime(name))
+        await conn.execute(
+            """INSERT INTO ai_files (conversation_id, message_id, original_name, storage_key, mime_type, size_bytes)
+               VALUES ($1, $2, $3, $4, $5, $6)""",
+            conv_id, message_id, name, key, _mime(name), len(data))
+
+    async def _check_daily_limit(conn, user: dict):
+        if user.get("is_admin"):
+            return
+        used = await conn.fetchval(
+            """SELECT COUNT(*) FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id
+               WHERE c.user_email=$1 AND m.role='user' AND m.created_at > NOW() - INTERVAL '24 hours'""",
+            user["email"])
+        if used >= AI_DAILY_MSG_LIMIT:
+            raise HTTPException(429, f"Você chegou ao limite de {AI_DAILY_MSG_LIMIT} mensagens em 24 horas. "
+                                     "Tente mais tarde ou peça ajuda ao suporte.")
+
+    # ── processamento em segundo plano ─────
+    async def _ensure_skill_synced(conn):
+        """Garante que a skill atual está na API. Devolve o skill_id."""
+        skill = await _current_skill(conn)
+        if skill is None:
+            raise RuntimeError("Nenhuma skill enviada")
+        if skill["anthropic_skill_id"]:
+            return skill["anthropic_skill_id"]
+        data = await run_in_threadpool(get_object, skill["storage_key"])
+        files, _ = parse_skill_zip(data)
+        prev = await conn.fetchval(
+            "SELECT anthropic_skill_id FROM ai_skill WHERE anthropic_skill_id IS NOT NULL ORDER BY id DESC LIMIT 1")
+        try:
+            skill_id, version_id = await run_in_threadpool(_sync_skill_to_anthropic, files, prev)
+        except Exception as e:
+            await conn.execute("UPDATE ai_skill SET sync_error=$1 WHERE id=$2", str(e)[:500], skill["id"])
+            raise
+        await conn.execute(
+            "UPDATE ai_skill SET anthropic_skill_id=$1, anthropic_version_id=$2, sync_error=NULL WHERE id=$3",
+            skill_id, version_id, skill["id"])
+        return skill_id
+
+    async def _run_turn(conv_id: uuid.UUID):
+        pool = get_pool()
+        try:
+            async with pool.acquire() as conn:
+                skill_id = await _ensure_skill_synced(conn)
+                conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", conv_id)
+                rows = await conn.fetch(
+                    "SELECT role, text, api_content FROM ai_messages WHERE conversation_id=$1 ORDER BY id",
+                    conv_id)
+            messages = build_api_messages(rows)
+            container_id = conv["container_id"]
+
+            for _ in range(AI_MAX_CONTINUES):
+                container = {"skills": [{"type": "custom", "skill_id": skill_id, "version": "latest"}]}
+                if container_id:
+                    container["id"] = container_id
+                params = {
+                    "model": AI_MODEL,
+                    "max_tokens": 64000,
+                    "system": SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                    "output_config": {"effort": AI_EFFORT},
+                    "container": container,
+                    "tools": [{"type": AI_CODE_EXEC_TOOL, "name": "code_execution"}],
+                    "messages": messages,
+                }
+                msg = await run_in_threadpool(_call_claude, params)
+                content = msg.get("content") or []
+                container_id = (msg.get("container") or {}).get("id") or container_id
+
+                async with pool.acquire() as conn:
+                    message_id = await conn.fetchval(
+                        """INSERT INTO ai_messages (conversation_id, role, text, api_content)
+                           VALUES ($1, 'assistant', $2, $3::jsonb) RETURNING id""",
+                        conv_id, extract_text(content), json.dumps(content))
+                    for fid in extract_file_ids(content):
+                        try:
+                            name, data = await run_in_threadpool(_download_file, fid)
+                        except Exception:
+                            log.exception("falha ao baixar arquivo %s", fid)
+                            continue
+                        if len(data) <= AI_MAX_FILE_MB * 1024 * 1024:
+                            await _store_file(conn, conv_id, message_id, name, data)
+                    await conn.execute(
+                        "UPDATE ai_conversations SET container_id=$1, updated_at=NOW() WHERE id=$2",
+                        container_id, conv_id)
+
+                messages.append({"role": "assistant", "content": content})
+                stop = msg.get("stop_reason")
+                if stop == "pause_turn":
+                    continue
+                note = None
+                if stop == "refusal":
+                    note = ("A IA não conseguiu seguir com este pedido. "
+                            "Use o botão \"Pedir ajuda ao suporte\" que a equipe continua daqui.")
+                elif stop == "max_tokens":
+                    note = "A resposta ficou longa demais e foi cortada. Peça para a IA continuar."
+                async with pool.acquire() as conn:
+                    if note:
+                        await conn.execute(
+                            "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
+                            conv_id, note)
+                    await conn.execute(
+                        "UPDATE ai_conversations SET status='idle', last_error=NULL, updated_at=NOW() WHERE id=$1",
+                        conv_id)
+                return
+
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
+                    conv_id, "A IA levou mais etapas do que o esperado e parou. Envie \"continue\" para seguir.")
+                await conn.execute(
+                    "UPDATE ai_conversations SET status='idle', updated_at=NOW() WHERE id=$1", conv_id)
+        except Exception as e:
+            log.exception("falha no turno da IA (conversa %s)", conv_id)
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
+                    conv_id, "Não foi possível falar com a IA agora. Tente enviar de novo em instantes "
+                             "ou use \"Pedir ajuda ao suporte\".")
+                await conn.execute(
+                    "UPDATE ai_conversations SET status='error', last_error=$1, updated_at=NOW() WHERE id=$2",
+                    f"{type(e).__name__}: {str(e)[:400]}", conv_id)
+
+    def _spawn(conv_id: uuid.UUID):
+        task = asyncio.create_task(_run_turn(conv_id))
+        running.add(task)
+        task.add_done_callback(running.discard)
+
+    async def _accept_user_message(conn, conv_id: uuid.UUID, user: dict, text: str):
+        """Grava a mensagem e decide: turno da IA ou fila do suporte."""
+        enabled = await _ai_enabled(conn)
+        status = "processing" if enabled else "waiting_support"
+        async with conn.transaction():
+            await conn.execute(
+                "INSERT INTO ai_messages (conversation_id, role, author, text) VALUES ($1, 'user', $2, $3)",
+                conv_id, user["email"], text)
+            await conn.execute(
+                "UPDATE ai_conversations SET status=$1, last_error=NULL, updated_at=NOW() WHERE id=$2",
+                status, conv_id)
+        if enabled:
+            _spawn(conv_id)
+
+    def _clean_text(text: str) -> str:
+        text = (text or "").replace("\x00", "").strip()
+        if not text:
+            raise HTTPException(400, "Escreva uma mensagem")
+        if len(text) > MAX_MESSAGE_CHARS:
+            raise HTTPException(413, f"Mensagem muito longa (máximo de {MAX_MESSAGE_CHARS} caracteres)")
+        return text
+
+    # ── rotas ──────────────────────────────
+    @router.get("/status")
+    async def status(user: dict = Depends(current_user)):
+        async with get_pool().acquire() as conn:
+            skill = await _current_skill(conn)
+            used = 0
+            if not user.get("anonymous"):
+                used = await conn.fetchval(
+                    """SELECT COUNT(*) FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id
+                       WHERE c.user_email=$1 AND m.role='user' AND m.created_at > NOW() - INTERVAL '24 hours'""",
+                    user["email"])
+        out = {
+            "ai_enabled": key_configured() and skill is not None,
+            "logged_in": not user.get("anonymous"),
+            "daily_limit": None if user.get("is_admin") else AI_DAILY_MSG_LIMIT,
+            "used_today": used,
+        }
+        if user.get("is_admin"):
+            out["key_configured"] = key_configured()
+            out["model"] = AI_MODEL
+            out["skill"] = None if skill is None else {
+                "filename": skill["filename"], "name": skill["skill_name"],
+                "uploaded_by": skill["uploaded_by"], "uploaded_at": _iso(skill["created_at"]),
+                "synced": bool(skill["anthropic_skill_id"]), "sync_error": skill["sync_error"],
+            }
+        return out
+
+    @router.get("/conversations")
+    async def list_conversations(scope: str = "mine", user: dict = Depends(require_user)):
+        async with get_pool().acquire() as conn:
+            if scope == "all" and user.get("is_admin"):
+                rows = await conn.fetch(
+                    "SELECT * FROM ai_conversations ORDER BY help_requested DESC, updated_at DESC LIMIT 200")
+            else:
+                rows = await conn.fetch(
+                    "SELECT * FROM ai_conversations WHERE user_email=$1 ORDER BY updated_at DESC LIMIT 100",
+                    user["email"])
+        return [{
+            "id": str(r["id"]), "title": r["title"], "status": r["status"],
+            "help_requested": r["help_requested"], "user_email": r["user_email"],
+            "updated_at": _iso(r["updated_at"]),
+        } for r in rows]
+
+    @router.post("/conversations")
+    async def create_conversation(body: dict, user: dict = Depends(require_user)):
+        text = _clean_text(body.get("message", ""))
+        title = re.sub(r"\s+", " ", text)[:80]
+        async with get_pool().acquire() as conn:
+            await _check_daily_limit(conn, user)
+            conv_id = await conn.fetchval(
+                "INSERT INTO ai_conversations (user_email, title) VALUES ($1, $2) RETURNING id",
+                user["email"], title)
+            await _accept_user_message(conn, conv_id, user, text)
+            conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", conv_id)
+            return await _serialize(conn, conv)
+
+    @router.get("/conversations/{conv_id}")
+    async def get_conversation(conv_id: str, user: dict = Depends(require_user)):
+        async with get_pool().acquire() as conn:
+            conv = await _load_conv(conn, _conv_uuid(conv_id), user)
+            return await _serialize(conn, conv)
+
+    @router.post("/conversations/{conv_id}/messages")
+    async def send_message(conv_id: str, body: dict, user: dict = Depends(require_user)):
+        text = _clean_text(body.get("message", ""))
+        cid = _conv_uuid(conv_id)
+        async with get_pool().acquire() as conn:
+            conv = await _load_conv(conn, cid, user)
+            if conv["status"] == "processing":
+                raise HTTPException(409, "A IA ainda está respondendo a mensagem anterior")
+            await _check_daily_limit(conn, user)
+            await _accept_user_message(conn, cid, user, text)
+            conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
+            return await _serialize(conn, conv)
+
+    @router.post("/conversations/{conv_id}/help")
+    async def request_help(conv_id: str, user: dict = Depends(require_user)):
+        cid = _conv_uuid(conv_id)
+        async with get_pool().acquire() as conn:
+            conv = await _load_conv(conn, cid, user)
+            if not conv["help_requested"]:
+                await conn.execute(
+                    "UPDATE ai_conversations SET help_requested=TRUE, updated_at=NOW() WHERE id=$1", cid)
+                await conn.execute(
+                    "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
+                    cid, "Pedido de ajuda enviado. A equipe de suporte da WMI vai ver esta conversa e responder aqui.")
+            conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
+            return await _serialize(conn, conv)
+
+    @router.post("/conversations/{conv_id}/reply")
+    async def support_reply(
+        conv_id: str,
+        text: str = Form(""),
+        files: List[UploadFile] = File(default=[]),
+        user: dict = Depends(require_admin),
+    ):
+        cid = _conv_uuid(conv_id)
+        text = (text or "").strip()
+        uploads = [f for f in files if f and f.filename]
+        if not text and not uploads:
+            raise HTTPException(400, "Escreva uma resposta ou anexe arquivos")
+        if len(uploads) > 5:
+            raise HTTPException(400, "Anexe no máximo 5 arquivos")
+        blobs = []
+        for up in uploads:
+            data = await up.read(AI_MAX_FILE_MB * 1024 * 1024 + 1)
+            if len(data) > AI_MAX_FILE_MB * 1024 * 1024:
+                raise HTTPException(413, f"'{up.filename}' passa de {AI_MAX_FILE_MB} MB")
+            blobs.append((up.filename, data))
+        async with get_pool().acquire() as conn:
+            conv = await _load_conv(conn, cid, user)
+            if conv["status"] == "processing":
+                raise HTTPException(409, "A IA está respondendo agora; aguarde para responder")
+            message_id = await conn.fetchval(
+                """INSERT INTO ai_messages (conversation_id, role, author, text)
+                   VALUES ($1, 'support', $2, $3) RETURNING id""",
+                cid, user["email"], text)
+            for name, data in blobs:
+                await _store_file(conn, cid, message_id, name, data)
+            await conn.execute(
+                "UPDATE ai_conversations SET status='idle', help_requested=FALSE, updated_at=NOW() WHERE id=$1", cid)
+            conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
+            return await _serialize(conn, conv)
+
+    @router.post("/conversations/{conv_id}/publish")
+    async def publish(
+        conv_id: str,
+        name: str = Form(...),
+        category: str = Form(...),
+        description: str = Form(""),
+        application: str = Form("AUTOLAC"),
+        keywords: str = Form(""),
+        user: dict = Depends(require_admin),
+    ):
+        """Publica no repositório o .rtm e o .lab mais recentes da conversa."""
+        cid = _conv_uuid(conv_id)
+        name = (name or "").strip()
+        if not name:
+            raise HTTPException(400, "Nome obrigatório")
+        async with get_pool().acquire() as conn:
+            conv = await _load_conv(conn, cid, user)
+            if not await conn.fetchval("SELECT 1 FROM categories WHERE name=$1", category):
+                raise HTTPException(400, f"Categoria inexistente: {category}")
+            picked = {}
+            for role, ext in (("main", ".rtm"), ("extra", ".lab")):
+                row = await conn.fetchrow(
+                    "SELECT * FROM ai_files WHERE conversation_id=$1 AND lower(original_name) LIKE $2 "
+                    "ORDER BY id DESC LIMIT 1", cid, f"%{ext}")
+                if row:
+                    picked[role] = row
+            if "main" not in picked:
+                raise HTTPException(400, "Esta conversa ainda não tem um arquivo .rtm")
+
+            report_id = uuid.uuid4()
+            new_keys = []
+            try:
+                metas = []
+                for role, row in picked.items():
+                    data = await run_in_threadpool(get_object, row["storage_key"])
+                    key = f"{report_id}/{role}/{uuid.uuid4().hex[:12]}-{_safe_name(row['original_name'])}"
+                    await run_in_threadpool(put_object, data, key, "application/octet-stream")
+                    new_keys.append(key)
+                    metas.append((role, row["original_name"], key, len(data)))
+                async with conn.transaction():
+                    await conn.execute(
+                        """INSERT INTO reports (id, name, description, author, category, application, keywords)
+                           VALUES ($1, $2, $3, $4, $5, $6, $7)""",
+                        report_id, name, description.strip(), "Criado com IA (portal)",
+                        category, application.strip(), keywords.strip())
+                    for role, oname, key, size in metas:
+                        await conn.execute(
+                            """INSERT INTO report_files (report_id, role, original_name, storage_key, mime_type, size_bytes)
+                               VALUES ($1, $2, $3, $4, 'application/octet-stream', $5)""",
+                            report_id, role, oname, key, size)
+                    await conn.execute(
+                        "UPDATE ai_conversations SET published_report_id=$1, updated_at=NOW() WHERE id=$2",
+                        report_id, cid)
+            except Exception:
+                for key in new_keys:
+                    delete_object(key)
+                raise
+        return {"report_id": str(report_id)}
+
+    @router.get("/files/{file_id}")
+    async def download(file_id: int, user: dict = Depends(require_user)):
+        async with get_pool().acquire() as conn:
+            row = await conn.fetchrow(
+                """SELECT f.*, c.user_email FROM ai_files f JOIN ai_conversations c ON c.id = f.conversation_id
+                   WHERE f.id=$1""", file_id)
+        if not row or (row["user_email"] != user["email"] and not user.get("is_admin")):
+            raise HTTPException(404, "Arquivo não encontrado")
+        data = await run_in_threadpool(get_object, row["storage_key"])
+        return StreamingResponse(
+            iter([data]), media_type="application/octet-stream",
+            headers={"Content-Disposition": content_disposition(_display_name(row["original_name"]), True),
+                     "X-Content-Type-Options": "nosniff"})
+
+    @router.post("/skill")
+    async def upload_skill(file: UploadFile = File(...), user: dict = Depends(require_admin)):
+        data = await file.read(MAX_SKILL_MB * 1024 * 1024 + 1)
+        if len(data) > MAX_SKILL_MB * 1024 * 1024:
+            raise HTTPException(413, f"A skill passa do limite de {MAX_SKILL_MB} MB")
+        files, skill_name = parse_skill_zip(data)
+        key = f"ai/skill/{uuid.uuid4().hex[:12]}-{_safe_name(file.filename or 'skill.zip')}"
+        await run_in_threadpool(put_object, data, key, "application/zip")
+        async with get_pool().acquire() as conn:
+            await conn.execute(
+                """INSERT INTO ai_skill (filename, storage_key, size_bytes, skill_name, uploaded_by)
+                   VALUES ($1, $2, $3, $4, $5)""",
+                _display_name(file.filename or "skill.zip"), key, len(data), skill_name, user["email"])
+            synced, error = False, None
+            if key_configured():
+                try:
+                    await _ensure_skill_synced(conn)
+                    synced = True
+                except Exception as e:
+                    log.exception("falha ao enviar skill para a API")
+                    error = f"{type(e).__name__}: {str(e)[:300]}"
+        return {"name": skill_name, "files": len(files), "synced": synced, "sync_error": error}
+
+    async def recover_interrupted():
+        """No start: turnos que estavam rodando quando o processo caiu viram erro."""
+        async with get_pool().acquire() as conn:
+            ids = await conn.fetch("SELECT id FROM ai_conversations WHERE status='processing'")
+            for r in ids:
+                await conn.execute(
+                    "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
+                    r["id"], "A resposta foi interrompida (o portal reiniciou). Envie sua mensagem de novo.")
+            await conn.execute(
+                "UPDATE ai_conversations SET status='error', last_error='interrompido' WHERE status='processing'")
+
+    router.recover_interrupted = recover_interrupted   # chamado no lifespan do main
+    return router

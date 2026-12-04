@@ -345,6 +345,67 @@ textarea.finput{resize:vertical;min-height:72px}
   color:#6EE7B7;letter-spacing:.04em}
 .pill-app{background:rgba(48,168,48,0.12);border-color:rgba(48,168,48,0.3);color:#6EE7B7}
 .pill-app.active{background:rgba(48,168,48,0.25);border-color:#30A830;color:#A7F3D0}
+
+/* ── CHAT "CRIAR MEU RELATÓRIO" ─────────────────────────── */
+.modal-chat{max-width:1100px;height:88vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-chat .mhead{margin-bottom:var(--space-4);gap:var(--space-3)}
+.chat-head-actions{display:flex;gap:var(--space-2);align-items:center;margin-left:auto}
+.chat-wrap{flex:1;display:grid;grid-template-columns:260px 1fr;min-height:0;border-top:1px solid var(--glass-border)}
+.chat-side{border-right:1px solid var(--glass-border);display:flex;flex-direction:column;min-height:0}
+.chat-side-top{padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-2)}
+.chat-scope{display:flex;gap:var(--space-1)}
+.chat-scope .pill{font-size:var(--font-size-xs)}
+.chat-list{flex:1;overflow-y:auto;padding:0 var(--space-2) var(--space-4)}
+.chat-item{padding:var(--space-3);border-radius:var(--radius-md);cursor:pointer;border:1px solid transparent;margin-bottom:2px}
+.chat-item:hover{background:var(--glass-bg-hover)}
+.chat-item.active{background:var(--glass-bg-active);border-color:var(--glass-border-brand)}
+.chat-item-title{font-size:var(--font-size-sm);color:var(--color-gray-100);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-item-meta{font-size:var(--font-size-xs);color:var(--color-gray-500);display:flex;gap:var(--space-2);margin-top:2px;flex-wrap:wrap}
+.chat-badge{font-size:var(--font-size-xs);padding:0 var(--space-2);border-radius:var(--radius-full);background:var(--glass-bg);border:1px solid var(--glass-border);color:var(--color-gray-300)}
+.chat-badge.warn{background:var(--color-warning-light);color:#FCD34D;border-color:rgba(245,158,11,.3)}
+.chat-badge.busy{background:var(--glass-bg-active);color:var(--color-blue-300);border-color:var(--glass-border-brand)}
+.chat-badge.err{background:var(--color-error-light);color:#FCA5A5;border-color:rgba(239,68,68,.3)}
+.chat-main{display:flex;flex-direction:column;min-height:0}
+.chat-notice{margin:var(--space-4) var(--space-6) 0;padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);
+  font-size:var(--font-size-sm);background:var(--color-warning-light);border:1px solid rgba(245,158,11,.3);color:#FDE68A}
+.chat-thread{flex:1;overflow-y:auto;padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-4)}
+.chat-welcome{margin:auto;max-width:520px;text-align:center;color:var(--color-gray-400)}
+.chat-welcome h3{color:var(--color-white);font-size:var(--font-size-lg);margin-bottom:var(--space-2)}
+.chat-welcome ul{text-align:left;margin:var(--space-4) auto 0;padding-left:var(--space-5);font-size:var(--font-size-sm);display:inline-block}
+.chat-welcome li{margin-bottom:var(--space-1)}
+.msg{max-width:82%;padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);font-size:var(--font-size-base);line-height:1.6;overflow-wrap:anywhere}
+.msg-user{align-self:flex-end;background:var(--gradient-brand);color:#fff;border-bottom-right-radius:var(--radius-sm)}
+.msg-assistant,.msg-support{align-self:flex-start;background:var(--glass-bg);border:1px solid var(--glass-border);border-bottom-left-radius:var(--radius-sm)}
+.msg-support{border-color:rgba(16,185,129,.35)}
+.msg-note{align-self:center;max-width:90%;font-size:var(--font-size-sm);color:var(--color-gray-400);background:transparent;text-align:center;padding:var(--space-1) var(--space-3)}
+.msg-who{font-size:var(--font-size-xs);color:var(--color-gray-500);margin-bottom:var(--space-1);font-weight:600}
+.msg-support .msg-who{color:#6EE7B7}
+.msg p{margin:0 0 var(--space-2)}.msg p:last-child{margin-bottom:0}
+.msg code{background:rgba(0,0,0,.35);padding:1px 5px;border-radius:4px;font-size:.85em}
+.msg-code{position:relative;margin:var(--space-2) 0}
+.msg-code pre{background:rgba(0,0,0,.45);border:1px solid var(--glass-border);border-radius:var(--radius-md);
+  padding:var(--space-3);padding-top:var(--space-8);overflow-x:auto;font-size:var(--font-size-sm);white-space:pre}
+.msg-code .copy-btn{position:absolute;top:var(--space-1);right:var(--space-1)}
+.msg-files{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
+.msg-file{display:inline-flex;align-items:center;gap:var(--space-2);text-decoration:none}
+.chat-typing{align-self:flex-start;color:var(--color-gray-400);font-size:var(--font-size-sm);display:flex;align-items:center;gap:var(--space-2)}
+.chat-input{border-top:1px solid var(--glass-border);padding:var(--space-4) var(--space-6);display:flex;flex-direction:column;gap:var(--space-2)}
+.chat-input-row{display:flex;gap:var(--space-3);align-items:flex-end}
+.chat-input textarea{flex:1;min-height:52px;max-height:200px;resize:vertical}
+.chat-input-foot{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap;font-size:var(--font-size-xs);color:var(--color-gray-500)}
+.chat-admin-box{border-top:1px dashed var(--glass-border);padding:var(--space-4) var(--space-6);display:none;flex-direction:column;gap:var(--space-3)}
+.chat-admin-box.open{display:flex}
+.chat-admin-box h4{font-size:var(--font-size-sm);color:var(--color-gray-300)}
+.empty-cta{margin-top:var(--space-5)}
+#chat-list-toggle{display:none}
+@media (max-width:820px){
+  .chat-wrap{grid-template-columns:1fr}
+  .chat-side{display:none}
+  .chat-wrap.show-list .chat-side{display:flex}
+  .chat-wrap.show-list .chat-main{display:none}
+  #chat-list-toggle{display:inline-flex}
+  .msg{max-width:95%}
+}
 </style>
 </head>
 <body>
@@ -359,6 +420,7 @@ textarea.finput{resize:vertical;min-height:72px}
       </div>
       <div class="nav-actions">
         <span class="nav-user" id="nav-user" style="font-size:var(--font-size-xs);color:var(--color-gray-400)"></span>
+        <button class="btn btn-secondary btn-sm" data-logged onclick="openChat()">✨ Criar meu relatório</button>
         <button class="btn btn-ghost btn-sm" data-admin onclick="openCatModal()">⚙ Categorias</button>
         <button class="btn btn-ghost btn-sm" data-admin onclick="openUpload('single')">+ Individual</button>
         <button class="btn btn-primary btn-md" data-admin onclick="openUpload('batch')">⬆ Importar em Lote</button>
@@ -587,6 +649,78 @@ textarea.finput{resize:vertical;min-height:72px}
   <button class="cat-popover-cancel" onclick="qcatClose()">Cancelar</button>
 </div>
 
+
+<!-- CHAT "CRIAR MEU RELATÓRIO" -->
+<div class="overlay" id="ov-chat">
+  <div class="modal modal-chat">
+    <div class="mhead">
+      <h2>✨ Criar meu relatório</h2>
+      <div class="chat-head-actions">
+        <button class="btn btn-ghost btn-sm" data-admin onclick="toggleSkillBox()">⚙ Skill da IA</button>
+        <button class="mclose" onclick="closeChat()">✕</button>
+      </div>
+    </div>
+    <div class="chat-admin-box" id="chat-skill-box">
+      <h4>Skill usada pela IA</h4>
+      <div id="chat-skill-info" style="font-size:var(--font-size-sm);color:var(--color-gray-400)"></div>
+      <div style="display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap">
+        <input type="file" id="chat-skill-file" accept=".skill,.zip" class="finput" style="flex:1;min-width:220px">
+        <button class="btn btn-primary btn-sm" onclick="uploadSkill()">⬆ Enviar skill</button>
+      </div>
+    </div>
+    <div class="chat-wrap" id="chat-wrap">
+      <aside class="chat-side">
+        <div class="chat-side-top">
+          <button class="btn btn-primary btn-sm" onclick="newChat()">+ Nova conversa</button>
+          <div class="chat-scope" data-admin>
+            <span class="pill active" id="chat-scope-mine" onclick="setChatScope('mine')">Minhas</span>
+            <span class="pill" id="chat-scope-all" onclick="setChatScope('all')">Todas (suporte)</span>
+          </div>
+        </div>
+        <div class="chat-list" id="chat-list"></div>
+      </aside>
+      <section class="chat-main">
+        <div class="chat-notice" id="chat-notice" style="display:none"></div>
+        <div class="chat-thread" id="chat-thread"></div>
+        <div class="chat-admin-box" id="chat-reply-box">
+          <h4>Responder como suporte</h4>
+          <textarea class="finput" id="chat-reply-text" placeholder="Mensagem para o cliente..."></textarea>
+          <div style="display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap">
+            <input type="file" id="chat-reply-files" multiple accept=".rtm,.lab,.sql,.txt,.pdf,.zip" class="finput" style="flex:1;min-width:220px">
+            <button class="btn btn-primary btn-sm" onclick="sendSupportReply()">Enviar resposta</button>
+          </div>
+        </div>
+        <div class="chat-admin-box" id="chat-publish-box">
+          <h4>Publicar no repositório (usa o .rtm e o .lab mais recentes desta conversa)</h4>
+          <div class="frow">
+            <input class="finput" id="pub-name" placeholder="Nome do relatório">
+            <div class="sel-wrap"><select class="finput" id="pub-cat"></select></div>
+          </div>
+          <input class="finput" id="pub-desc" placeholder="Descrição (o que o relatório mostra)">
+          <input class="finput" id="pub-kw" placeholder="Palavras-chave, separadas por vírgula">
+          <div><button class="btn btn-primary btn-sm" onclick="publishFromChat()">Publicar</button></div>
+        </div>
+        <div class="chat-input">
+          <div class="chat-input-row">
+            <textarea class="finput" id="chat-text" placeholder="Descreva o relatório que você precisa... (Enter envia, Shift+Enter quebra linha)"
+              onkeydown="chatKey(event)"></textarea>
+            <button class="btn btn-primary btn-md" id="chat-send" onclick="sendChat()">Enviar</button>
+          </div>
+          <div class="chat-input-foot">
+            <span id="chat-foot-info"></span>
+            <span style="display:flex;gap:var(--space-2);flex-wrap:wrap">
+              <button class="btn btn-ghost btn-xs" id="chat-list-toggle" onclick="toggleChatList()">☰ Conversas</button>
+              <button class="btn btn-ghost btn-xs" id="chat-reply-toggle" onclick="toggleBox('chat-reply-box')">↩ Responder como suporte</button>
+              <button class="btn btn-ghost btn-xs" id="chat-publish-toggle" onclick="toggleBox('chat-publish-box')">📤 Publicar</button>
+              <button class="btn btn-ghost btn-xs" id="chat-help" onclick="requestHelp()">🙋 Pedir ajuda ao suporte</button>
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -758,6 +892,7 @@ function applyAdminUI() {
   const u = document.getElementById('nav-user');
   if (u) u.textContent = ME.email ? (ME.email + (ME.is_admin ? ' · admin' : '')) : '';
   document.querySelectorAll('[data-admin]').forEach(el => { el.style.display = ME.is_admin ? '' : 'none'; });
+  document.querySelectorAll('[data-logged]').forEach(el => { el.style.display = ME.email ? '' : 'none'; });
 }
 
 // ── REPORTS ────────────────────────────────────────────────
@@ -784,7 +919,9 @@ function renderGrid(reports) {
   if (!reports.length) {
     grid.innerHTML = `<div class="empty"><span class="empty-icon">📂</span>
       <h3>Nenhum relatório encontrado</h3>
-      <p style="font-size:var(--font-size-sm)">Publique um relatório para começar.</p></div>`;
+      ${ME.email ? `<p style="font-size:var(--font-size-sm)">Não achou o que precisa? Descreva o relatório e a gente monta para você.</p>
+      <button class="btn btn-primary btn-md empty-cta" onclick="openChatWithSearch()">✨ Criar meu relatório</button>`
+      : `<p style="font-size:var(--font-size-sm)">Tente outra busca.</p>`}</div>`;
     return;
   }
   reportsById = {};
@@ -1435,6 +1572,280 @@ document.getElementById('pills').addEventListener('click', e => {
   if (!p || p.dataset.cat === undefined) return;
   setFilter(p.dataset.cat, p);
 });
+
+
+// ── CHAT "CRIAR MEU RELATÓRIO" ─────────────────────────────
+let AI = {status:null, convs:[], cur:null, scope:'mine', poll:null, sending:false};
+
+async function openChat(prefill) {
+  openOv('ov-chat');
+  document.getElementById('chat-wrap').classList.remove('show-list');
+  try { AI.status = await api('/api/ai/status'); } catch(e) { AI.status = null; }
+  renderChatNotice();
+  await loadChatList();
+  if (AI.cur) renderThread(); else renderChatWelcome();
+  if (prefill) { const t = document.getElementById('chat-text'); t.value = prefill; t.focus(); }
+}
+function openChatWithSearch() {
+  const q = document.getElementById('search').value.trim();
+  AI.cur = null;
+  openChat(q ? `Preciso de um relatório de ${q}` : '');
+}
+function closeChat() { stopChatPoll(); closeOv('ov-chat'); }
+
+function renderChatNotice() {
+  const el = document.getElementById('chat-notice');
+  const st = AI.status;
+  if (st && !st.ai_enabled) {
+    el.textContent = 'A IA ainda está sendo configurada. Descreva o relatório normalmente: o seu pedido vai para a equipe de suporte, que responde aqui mesmo.';
+    el.style.display = '';
+  } else { el.style.display = 'none'; }
+  const foot = document.getElementById('chat-foot-info');
+  foot.textContent = (st && st.daily_limit) ? `${st.used_today}/${st.daily_limit} mensagens nas últimas 24h` : '';
+  if (ME.is_admin) renderSkillInfo();
+}
+
+function renderChatWelcome() {
+  AI.cur = null; stopChatPoll();
+  document.getElementById('chat-thread').innerHTML = `<div class="chat-welcome">
+    <h3>Conte o que você precisa</h3>
+    <p style="font-size:var(--font-size-sm)">Escreva do seu jeito. Se precisar conferir algo no banco do seu Autolac, a IA manda uma consulta pronta para você rodar e colar o resultado aqui.</p>
+    <ul>
+      <li>"Atendimentos do mês por convênio, com total"</li>
+      <li>"Exames pendentes de liberação por setor"</li>
+      <li>"Pacientes atendidos no período com telefone"</li>
+    </ul></div>`;
+  updateChatControls();
+  renderChatList();
+}
+
+async function loadChatList() {
+  try { AI.convs = await api(`/api/ai/conversations?scope=${AI.scope}`); }
+  catch(e) { AI.convs = []; }
+  renderChatList();
+}
+function setChatScope(scope) {
+  AI.scope = scope;
+  document.getElementById('chat-scope-mine').classList.toggle('active', scope==='mine');
+  document.getElementById('chat-scope-all').classList.toggle('active', scope==='all');
+  loadChatList();
+}
+function statusBadge(c) {
+  if (c.help_requested) return '<span class="chat-badge warn">pediu ajuda</span>';
+  if (c.status==='processing') return '<span class="chat-badge busy">IA respondendo</span>';
+  if (c.status==='waiting_support') return '<span class="chat-badge warn">aguardando suporte</span>';
+  if (c.status==='error') return '<span class="chat-badge err">erro</span>';
+  return '';
+}
+function renderChatList() {
+  const el = document.getElementById('chat-list');
+  if (!AI.convs.length) { el.innerHTML = '<div style="padding:var(--space-4);font-size:var(--font-size-sm);color:var(--color-gray-500)">Nenhuma conversa ainda.</div>'; return; }
+  el.innerHTML = AI.convs.map(c => {
+    const dt = new Date(c.updated_at).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'});
+    const who = AI.scope==='all' ? `<span>${esc(c.user_email)}</span>` : '';
+    return `<div class="chat-item ${AI.cur && AI.cur.id===c.id ? 'active':''}" data-id="${esc(c.id)}">
+      <div class="chat-item-title">${esc(c.title)}</div>
+      <div class="chat-item-meta"><span>${dt}</span>${who}${statusBadge(c)}</div></div>`;
+  }).join('');
+}
+document.getElementById('chat-list').addEventListener('click', e => {
+  const it = e.target.closest('.chat-item'); if (it) openConversation(it.dataset.id);
+});
+
+async function openConversation(id) {
+  try { AI.cur = await api(`/api/ai/conversations/${encodeURIComponent(id)}`); }
+  catch(e) { toast('Não foi possível abrir a conversa','err'); return; }
+  document.getElementById('chat-wrap').classList.remove('show-list');
+  renderThread(); renderChatList(); schedulePoll();
+}
+function newChat() {
+  renderChatWelcome();
+  document.getElementById('chat-wrap').classList.remove('show-list');
+  document.getElementById('chat-text').focus();
+}
+function toggleChatList() { document.getElementById('chat-wrap').classList.toggle('show-list'); }
+
+// Markdown mínimo e seguro: escapa tudo e só depois aplica blocos de código,
+// `código`, **negrito** e parágrafos.
+function mdToHtml(text) {
+  const parts = String(text||'').split('```');
+  return parts.map((chunk, i) => {
+    if (i % 2 === 1) {
+      const nl = chunk.indexOf('\n');
+      const lang = nl > -1 ? chunk.slice(0, nl).trim() : '';
+      const code = (nl > -1 ? chunk.slice(nl+1) : chunk).replace(/\n$/, '');
+      const label = lang.toLowerCase()==='sql' ? '📋 Copiar consulta' : '📋 Copiar';
+      return `<div class="msg-code"><button class="btn btn-ghost btn-xs copy-btn" data-copy>${label}</button><pre>${esc(code)}</pre></div>`;
+    }
+    return esc(chunk).split(/\n{2,}/).filter(p => p.trim()).map(p =>
+      '<p>' + p.replace(/&#96;([^\n]+?)&#96;/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>') + '</p>'
+    ).join('');
+  }).join('');
+}
+document.getElementById('chat-thread').addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const pre = b.parentElement.querySelector('pre');
+  try { await navigator.clipboard.writeText(pre.textContent); toast('Copiado'); }
+  catch(_) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Selecionado: use Ctrl+C'); }
+});
+
+function renderThread() {
+  const c = AI.cur, th = document.getElementById('chat-thread');
+  if (!c) return renderChatWelcome();
+  const mine = c.user_email === ME.email;
+  th.innerHTML = c.messages.map(m => {
+    const files = (m.files||[]).length ? `<div class="msg-files">${m.files.map(f =>
+      `<a class="btn btn-secondary btn-sm msg-file" href="${API}${esc(f.download_url)}" download>${fIcon('', f.name)} ${esc(f.name)}</a>`).join('')}</div>` : '';
+    if (m.role === 'note') return `<div class="msg msg-note">${esc(m.text)}</div>`;
+    if (m.role === 'user') {
+      const who = mine ? '' : `<div class="msg-who" style="color:rgba(255,255,255,.75)">${esc(m.author||c.user_email)}</div>`;
+      return `<div class="msg msg-user">${who}${mdToHtml(m.text)}${files}</div>`;
+    }
+    const who = m.role === 'support' ? ('Suporte WMI' + (m.author && ME.is_admin ? ' · ' + esc(m.author) : '')) : 'Assistente';
+    return `<div class="msg msg-${m.role}"><div class="msg-who">${who}</div>${mdToHtml(m.text)}${files}</div>`;
+  }).join('');
+  if (c.status === 'processing') th.insertAdjacentHTML('beforeend',
+    '<div class="chat-typing"><span class="spin"></span>A IA está trabalhando no seu relatório… isso pode levar alguns minutos.</div>');
+  else if (c.status === 'waiting_support') th.insertAdjacentHTML('beforeend',
+    '<div class="msg msg-note">Pedido recebido. A equipe de suporte vai responder aqui; você pode fechar esta janela e voltar depois.</div>');
+  if (c.published_report_id) th.insertAdjacentHTML('beforeend', '<div class="msg msg-note">✓ Este relatório já foi publicado no repositório.</div>');
+  th.scrollTop = th.scrollHeight;
+  updateChatControls();
+}
+
+function updateChatControls() {
+  const c = AI.cur, busy = !!(c && c.status === 'processing');
+  const ownOrNew = !c || c.user_email === ME.email;
+  const ta = document.getElementById('chat-text');
+  document.getElementById('chat-send').disabled = busy || AI.sending || !ownOrNew;
+  ta.disabled = !ownOrNew;
+  ta.placeholder = ownOrNew
+    ? 'Descreva o relatório que você precisa... (Enter envia, Shift+Enter quebra linha)'
+    : 'Conversa de outro usuário: responda pelo "Responder como suporte".';
+  // Sem IA, a conversa já vai para o suporte: o botão de ajuda seria redundante.
+  const aiOn = !!(AI.status && AI.status.ai_enabled);
+  document.getElementById('chat-help').style.display = aiOn && c && ownOrNew && !c.help_requested ? '' : 'none';
+  ['chat-reply-toggle','chat-publish-toggle'].forEach(id => {
+    document.getElementById(id).style.display = ME.is_admin && c ? '' : 'none';
+  });
+  if (!c) ['chat-reply-box','chat-publish-box'].forEach(id => document.getElementById(id).classList.remove('open'));
+}
+function toggleBox(id) {
+  const el = document.getElementById(id);
+  el.classList.toggle('open');
+  if (id === 'chat-publish-box' && el.classList.contains('open')) {
+    const sel = document.getElementById('pub-cat');
+    sel.innerHTML = cats.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+    const n = document.getElementById('pub-name'); if (!n.value && AI.cur) n.value = AI.cur.title;
+  }
+}
+
+function chatKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }
+
+function errText(e, fallback) {
+  try { const d = JSON.parse(e.message); if (d && d.detail) return String(d.detail); } catch(_) {}
+  return fallback;
+}
+
+async function sendChat() {
+  const ta = document.getElementById('chat-text');
+  const text = ta.value.trim();
+  if (!text || AI.sending) return;
+  AI.sending = true; updateChatControls();
+  try {
+    const opts = {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message:text})};
+    AI.cur = AI.cur
+      ? await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/messages`, opts)
+      : await api('/api/ai/conversations', opts);
+    ta.value = '';
+    renderThread(); await loadChatList(); schedulePoll();
+    try { AI.status = await api('/api/ai/status'); renderChatNotice(); } catch(_) {}
+  } catch(e) {
+    toast(errText(e, 'Não foi possível enviar a mensagem'), 'err');
+  } finally { AI.sending = false; updateChatControls(); }
+}
+
+function schedulePoll() {
+  stopChatPoll();
+  if (AI.cur && AI.cur.status === 'processing') AI.poll = setTimeout(pollChat, 3000);
+}
+function stopChatPoll() { if (AI.poll) { clearTimeout(AI.poll); AI.poll = null; } }
+async function pollChat() {
+  if (!AI.cur || !document.getElementById('ov-chat').classList.contains('open')) return;
+  try {
+    const c = await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}`);
+    const changed = c.messages.length !== AI.cur.messages.length || c.status !== AI.cur.status;
+    AI.cur = c;
+    if (changed) { renderThread(); loadChatList(); }
+  } catch(_) {}
+  schedulePoll();
+}
+
+async function requestHelp() {
+  if (!AI.cur) return;
+  try {
+    AI.cur = await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/help`, {method:'POST'});
+    renderThread(); loadChatList(); toast('Pedido de ajuda enviado ao suporte');
+  } catch(e) { toast(errText(e, 'Não foi possível pedir ajuda'), 'err'); }
+}
+
+async function sendSupportReply() {
+  if (!AI.cur) return;
+  const fd = new FormData();
+  fd.append('text', document.getElementById('chat-reply-text').value);
+  for (const f of document.getElementById('chat-reply-files').files) fd.append('files', f);
+  try {
+    AI.cur = await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/reply`, {method:'POST', body: fd});
+    document.getElementById('chat-reply-text').value = '';
+    document.getElementById('chat-reply-files').value = '';
+    document.getElementById('chat-reply-box').classList.remove('open');
+    renderThread(); loadChatList(); toast('Resposta enviada');
+  } catch(e) { toast(errText(e, 'Não foi possível enviar a resposta'), 'err'); }
+}
+
+async function publishFromChat() {
+  if (!AI.cur) return;
+  const fd = new FormData();
+  fd.append('name', document.getElementById('pub-name').value.trim());
+  fd.append('category', document.getElementById('pub-cat').value);
+  fd.append('description', document.getElementById('pub-desc').value.trim());
+  fd.append('keywords', document.getElementById('pub-kw').value.trim());
+  fd.append('application', 'AUTOLAC');
+  try {
+    await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/publish`, {method:'POST', body: fd});
+    document.getElementById('chat-publish-box').classList.remove('open');
+    toast('Relatório publicado no repositório');
+    await openConversation(AI.cur.id); loadReports();
+  } catch(e) { toast(errText(e, 'Não foi possível publicar'), 'err'); }
+}
+
+function toggleSkillBox() { document.getElementById('chat-skill-box').classList.toggle('open'); renderSkillInfo(); }
+function renderSkillInfo() {
+  const el = document.getElementById('chat-skill-info'), st = AI.status;
+  if (!st) { el.textContent = ''; return; }
+  const key = st.key_configured ? '✓ Chave da API configurada' : '✕ Chave da API (ANTHROPIC_API_KEY) não configurada';
+  let sk = '✕ Nenhuma skill enviada';
+  if (st.skill) {
+    const dt = new Date(st.skill.uploaded_at).toLocaleString('pt-BR');
+    sk = `✓ ${esc(st.skill.name||st.skill.filename)} (${esc(st.skill.filename)}), enviada por ${esc(st.skill.uploaded_by||'?')} em ${dt}`
+       + (st.skill.synced ? ' · sincronizada com a IA' : (st.key_configured ? ' · ainda não sincronizada' : ''))
+       + (st.skill.sync_error ? `<br><span style="color:#FCA5A5">Erro ao sincronizar: ${esc(st.skill.sync_error)}</span>` : '');
+  }
+  el.innerHTML = `${key}<br>${sk}<br>` + (st.ai_enabled
+    ? '<strong style="color:#6EE7B7">IA ligada</strong>'
+    : '<strong style="color:#FCD34D">IA desligada: os pedidos vão para o suporte</strong>');
+}
+async function uploadSkill() {
+  const inp = document.getElementById('chat-skill-file');
+  if (!inp.files[0]) { toast('Escolha o arquivo .skill', 'err'); return; }
+  const fd = new FormData(); fd.append('file', inp.files[0]);
+  try {
+    const r = await api('/api/ai/skill', {method:'POST', body: fd});
+    inp.value = '';
+    toast(`Skill "${r.name}" enviada (${r.files} arquivos)` + (r.sync_error ? ' · erro ao sincronizar' : ''), r.sync_error ? 'err' : 'ok');
+    AI.status = await api('/api/ai/status'); renderChatNotice();
+  } catch(e) { toast(errText(e, 'Não foi possível enviar a skill'), 'err'); }
+}
 
 boot();
 </script>

@@ -25,6 +25,8 @@ import zipfile
 import pypdfium2 as pdfium
 from PIL import Image
 
+import ai_chat
+
 # ──────────────────────────────────────────
 # CONFIG (via env vars)
 # ──────────────────────────────────────────
@@ -67,6 +69,7 @@ async def lifespan(app: FastAPI):
     db_pool = await asyncpg.create_pool(DATABASE_URL, min_size=2, max_size=10)
     async with db_pool.acquire() as conn:
         await conn.execute(SCHEMA_SQL)
+        await conn.execute(ai_chat.SCHEMA_SQL)
         # Garante papel admin para os e-mails configurados (idempotente).
         for email in ADMIN_EMAILS:
             await conn.execute(
@@ -93,6 +96,8 @@ async def lifespan(app: FastAPI):
             s3.create_bucket(Bucket=MINIO_BUCKET)
         else:
             raise
+
+    await ai_router.recover_interrupted()
 
     yield
 
@@ -823,3 +828,17 @@ async def pdf_thumbnail(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+# ──────────────────────────────────────────
+# CHAT "CRIAR MEU RELATÓRIO" (IA + skill) — ver ai_chat.py
+# ──────────────────────────────────────────
+ai_router = ai_chat.build_router(
+    get_pool=lambda: db_pool,
+    current_user=current_user_optional,
+    put_object=_put_object,
+    get_object=_get_object,
+    delete_object=delete_from_minio,
+    content_disposition=content_disposition,
+)
+app.include_router(ai_router)
