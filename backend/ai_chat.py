@@ -438,12 +438,18 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                         """INSERT INTO ai_messages (conversation_id, role, text, api_content)
                            VALUES ($1, 'assistant', $2, $3::jsonb) RETURNING id""",
                         conv_id, extract_text(content), json.dumps(content))
+                    # Se a IA gerar o mesmo arquivo mais de uma vez no turno,
+                    # fica só a versão mais recente de cada nome.
+                    latest = {}
                     for fid in extract_file_ids(content):
                         try:
                             name, data = await run_in_threadpool(_download_file, fid)
                         except Exception:
                             log.exception("falha ao baixar arquivo %s", fid)
                             continue
+                        latest.pop(name, None)
+                        latest[name] = data
+                    for name, data in latest.items():
                         if len(data) <= AI_MAX_FILE_MB * 1024 * 1024:
                             await _store_file(conn, conv_id, message_id, name, data)
                     await conn.execute(
