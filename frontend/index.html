@@ -398,6 +398,8 @@ textarea.finput{resize:vertical;min-height:72px}
 .chat-admin-box h4{font-size:var(--font-size-sm);color:var(--color-gray-300)}
 .empty-cta{margin-top:var(--space-5)}
 #chat-list-toggle{display:none}
+.pub-file{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--font-size-xs);color:var(--color-gray-400);flex:1;min-width:220px}
+.msg-note a{color:var(--color-cyan-300,#67e8f9);cursor:pointer;text-decoration:underline}
 .chat-mic{min-width:48px;font-size:18px}
 .chat-mic.rec{background:rgba(239,68,68,.18);border-color:rgba(239,68,68,.6);color:#fca5a5;animation:micPulse 1.2s ease-in-out infinite}
 @keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.45)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
@@ -701,7 +703,13 @@ textarea.finput{resize:vertical;min-height:72px}
           </div>
           <input class="finput" id="pub-desc" placeholder="Descrição (o que o relatório mostra)">
           <input class="finput" id="pub-kw" placeholder="Palavras-chave, separadas por vírgula">
-          <div><button class="btn btn-primary btn-sm" onclick="publishFromChat()">Publicar</button></div>
+          <div class="frow">
+            <label class="pub-file">PDF de exemplo (do teste no cliente) — vira a capa do card
+              <input type="file" id="pub-pdf" accept=".pdf" class="finput"></label>
+            <label class="pub-file">Print da tela (opcional)
+              <input type="file" id="pub-img" accept=".png,.jpg,.jpeg" class="finput"></label>
+          </div>
+          <div><button class="btn btn-primary btn-sm" id="pub-btn" onclick="publishFromChat()">Publicar</button></div>
         </div>
         <div class="chat-input">
           <div class="chat-input-row">
@@ -1713,7 +1721,8 @@ function renderThread() {
     '<div class="chat-typing"><span class="spin"></span>A IA está trabalhando no seu relatório… isso pode levar alguns minutos.</div>');
   else if (c.status === 'waiting_support') th.insertAdjacentHTML('beforeend',
     '<div class="msg msg-note">Pedido recebido. A equipe de suporte vai responder aqui; você pode fechar esta janela e voltar depois.</div>');
-  if (c.published_report_id) th.insertAdjacentHTML('beforeend', '<div class="msg msg-note">✓ Este relatório já foi publicado no repositório.</div>');
+  if (c.published_report_id) th.insertAdjacentHTML('beforeend',
+    `<div class="msg msg-note">✓ Este relatório já foi publicado no repositório. <a onclick="goToReport('${esc(c.published_report_id)}')">Ver relatório</a></div>`);
   th.scrollTop = th.scrollHeight;
   updateChatControls();
 }
@@ -1741,7 +1750,12 @@ function toggleBox(id) {
   if (id === 'chat-publish-box' && el.classList.contains('open')) {
     const sel = document.getElementById('pub-cat');
     sel.innerHTML = cats.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
-    const n = document.getElementById('pub-name'); if (!n.value && AI.cur) n.value = AI.cur.title;
+    // Campos valem para uma conversa só: ao trocar de conversa, recomeça.
+    if (AI.cur && AI.pubFor !== AI.cur.id) {
+      AI.pubFor = AI.cur.id;
+      ['pub-name','pub-desc','pub-kw','pub-pdf','pub-img'].forEach(i => { document.getElementById(i).value = ''; });
+      document.getElementById('pub-name').value = suggestReportName(AI.cur);
+    }
   }
 }
 
@@ -1868,20 +1882,38 @@ async function sendSupportReply() {
   } catch(e) { toast(errText(e, 'Não foi possível enviar a resposta'), 'err'); }
 }
 
+// Nome sugerido: o do .rtm mais recente ("Relatorio_Laudos_Nao_Enviados.rtm" -> "Laudos Nao Enviados").
+function suggestReportName(c) {
+  const rtm = (c.messages||[]).flatMap(m => m.files||[]).map(f => f.name).filter(n => /\.rtm$/i.test(n)).pop();
+  if (!rtm) return '';
+  const base = rtm.replace(/\.rtm$/i, '').replace(/^relat[oó]rio[_\s-]*/i, '').replace(/[_-]+/g, ' ').trim();
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : '';
+}
+function goToReport(id) { closeChat(); openDetail(id); }
+
 async function publishFromChat() {
   if (!AI.cur) return;
+  if (!document.getElementById('pub-name').value.trim()) { toast('Dê um nome ao relatório', 'err'); return; }
+  if (AI.cur.published_report_id && !confirm('Esta conversa já foi publicada. Publicar de novo cria outro relatório no repositório. Continuar?')) return;
   const fd = new FormData();
   fd.append('name', document.getElementById('pub-name').value.trim());
   fd.append('category', document.getElementById('pub-cat').value);
   fd.append('description', document.getElementById('pub-desc').value.trim());
   fd.append('keywords', document.getElementById('pub-kw').value.trim());
   fd.append('application', 'AUTOLAC');
+  const pdf = document.getElementById('pub-pdf').files[0], img = document.getElementById('pub-img').files[0];
+  if (pdf) fd.append('pdf_file', pdf);
+  if (img) fd.append('img_file', img);
+  const btn = document.getElementById('pub-btn'); btn.disabled = true;
   try {
-    await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/publish`, {method:'POST', body: fd});
+    const r = await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/publish`, {method:'POST', body: fd});
     document.getElementById('chat-publish-box').classList.remove('open');
+    AI.pubFor = null;
     toast('Relatório publicado no repositório');
-    await openConversation(AI.cur.id); loadReports();
+    loadReports();
+    goToReport(r.report_id);
   } catch(e) { toast(errText(e, 'Não foi possível publicar'), 'err'); }
+  finally { btn.disabled = false; }
 }
 
 function toggleSkillBox() { document.getElementById('chat-skill-box').classList.toggle('open'); renderSkillInfo(); }

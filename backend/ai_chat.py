@@ -56,12 +56,13 @@ Regras desta conversa:
 - Não fale de $OUTPUT_DIR, container, scripts internos ou da skill com a pessoa. Diga apenas que os arquivos estão disponíveis para baixar logo abaixo da mensagem.
 - Ao entregar, inclua um passo a passo curto de como importar no Autolac, as premissas que você adotou e um pedido para testar e colar aqui qualquer erro que aparecer.
 - Se o pedido não for sobre relatórios do Autolac, explique com gentileza que este chat só ajuda com isso.
-- Se você não conseguir resolver, sugira o botão "Pedir ajuda ao suporte" desta tela."""
+- Se você não conseguir resolver, sugira o botão "Pedir ajuda ao suporte" desta tela.
+- Você não publica nada no repositório de relatórios. Se a pessoa pedir para publicar, diga que, depois de testado no Autolac, a equipe WMI publica pelo botão "Publicar" desta tela, e que ela pode anexar o PDF de exemplo tirado no teste."""
 
 MIME_BY_EXT = {
     ".rtm": "application/octet-stream", ".lab": "application/octet-stream",
     ".sql": "text/plain", ".txt": "text/plain", ".csv": "text/csv",
-    ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
+    ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".zip": "application/zip", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
@@ -652,13 +653,27 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         description: str = Form(""),
         application: str = Form("AUTOLAC"),
         keywords: str = Form(""),
+        pdf_file: Optional[UploadFile] = File(None),
+        img_file: Optional[UploadFile] = File(None),
         user: dict = Depends(require_admin),
     ):
-        """Publica no repositório o .rtm e o .lab mais recentes da conversa."""
+        """Publica no repositório o .rtm e o .lab mais recentes da conversa,
+        com o PDF de exemplo e o print opcionais (vindos do teste no cliente)."""
         cid = _conv_uuid(conv_id)
         name = (name or "").strip()
         if not name:
             raise HTTPException(400, "Nome obrigatório")
+        attachments = []   # (role, nome, bytes, mime)
+        for up, role, exts in ((pdf_file, "pdf", (".pdf",)), (img_file, "img", (".png", ".jpg", ".jpeg"))):
+            if not up or not up.filename:
+                continue
+            ext = os.path.splitext(up.filename)[1].lower()
+            if ext not in exts:
+                raise HTTPException(400, f"'{up.filename}': envie um arquivo {' ou '.join(exts)}")
+            data = await up.read(AI_MAX_FILE_MB * 1024 * 1024 + 1)
+            if len(data) > AI_MAX_FILE_MB * 1024 * 1024:
+                raise HTTPException(413, f"'{up.filename}' passa de {AI_MAX_FILE_MB} MB")
+            attachments.append((role, _display_name(up.filename), data, _mime(up.filename)))
         async with get_pool().acquire() as conn:
             conv = await _load_conv(conn, cid, user)
             if not await conn.fetchval("SELECT 1 FROM categories WHERE name=$1", category):
@@ -682,18 +697,23 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                     key = f"{report_id}/{role}/{uuid.uuid4().hex[:12]}-{_safe_name(row['original_name'])}"
                     await run_in_threadpool(put_object, data, key, "application/octet-stream")
                     new_keys.append(key)
-                    metas.append((role, row["original_name"], key, len(data)))
+                    metas.append((role, row["original_name"], key, len(data), "application/octet-stream"))
+                for role, oname, data, mime in attachments:
+                    key = f"{report_id}/{role}/{uuid.uuid4().hex[:12]}-{_safe_name(oname)}"
+                    await run_in_threadpool(put_object, data, key, mime)
+                    new_keys.append(key)
+                    metas.append((role, oname, key, len(data), mime))
                 async with conn.transaction():
                     await conn.execute(
                         """INSERT INTO reports (id, name, description, author, category, application, keywords)
                            VALUES ($1, $2, $3, $4, $5, $6, $7)""",
                         report_id, name, description.strip(), "Criado com IA (portal)",
                         category, application.strip(), keywords.strip())
-                    for role, oname, key, size in metas:
+                    for role, oname, key, size, mime in metas:
                         await conn.execute(
                             """INSERT INTO report_files (report_id, role, original_name, storage_key, mime_type, size_bytes)
-                               VALUES ($1, $2, $3, $4, 'application/octet-stream', $5)""",
-                            report_id, role, oname, key, size)
+                               VALUES ($1, $2, $3, $4, $5, $6)""",
+                            report_id, role, oname, key, mime, size)
                     await conn.execute(
                         "UPDATE ai_conversations SET published_report_id=$1, updated_at=NOW() WHERE id=$2",
                         report_id, cid)
