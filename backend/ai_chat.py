@@ -187,6 +187,65 @@ def rtm_title(data: bytes) -> Optional[str]:
     return None
 
 
+_KW_GRAMMAR = {
+    "a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas",
+    "para", "por", "com", "sem", "ou", "um", "uma", "que", "não", "nao", "ao", "à",
+}
+_KW_STOP = _KW_GRAMMAR | {
+    "relatório", "relatorio", "report", "autolac", "wmi", "data", "total", "geral", "página",
+    "pagina", "até", "ate", "período", "periodo", "mostrar", "local", "locais", "qtde", "qtd",
+    "quantidade", "valor", "sim", "todos", "todas", "filtros", "filtro", "emissão", "emissao",
+    "pend", "lib", "obs", "nº",
+}
+
+
+def _rtm_captions(data: bytes) -> list:
+    """Todos os textos fixos (Caption) do .rtm, já decodificados."""
+    lines = data.decode("cp1252", errors="replace").splitlines()
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if re.match(r"Caption =", line):
+            expr = line.split("=", 1)[1].strip()
+            while (not expr or expr.endswith("+")) and i + 1 < len(lines):
+                i += 1
+                expr = expr.rstrip("+ ") + " " + lines[i].strip()
+            out.append(re.sub(r"\s+", " ", _dfm_string(expr)).strip())
+        i += 1
+    return out
+
+
+def rtm_keywords(data: bytes, title: Optional[str] = None, limit: int = 10) -> list:
+    """Palavras-chave para a busca: palavras do título e rótulos das colunas do .rtm."""
+    seen, out = set(), []
+
+    def add(term: str):
+        term = re.sub(r"[.:;,()\[\]]+", " ", term or "")
+        term = re.sub(r"\s+", " ", term).strip().lower()
+        if (len(term) < 4 or term in _KW_STOP or term in seen or re.search(r"\d", term)
+                or not re.search(r"[a-zà-ú]{3}", term)):
+            return
+        seen.add(term)
+        out.append(term)
+
+    for word in re.findall(r"[A-Za-zÀ-ú]+", title or ""):
+        add(word)
+    for cap in _rtm_captions(data):
+        if cap == title or len(cap) > 30 or "=" in cap:
+            continue
+        words = re.findall(r"[A-Za-zÀ-ú]+", cap)
+        main = [w for w in words if w.lower() not in _KW_STOP]
+        if not main:
+            continue
+        generic = any(w.lower() in _KW_STOP and w.lower() not in _KW_GRAMMAR for w in words)
+        if len(words) <= 4 and len(main) <= 3 and not generic:
+            add(" ".join(words))          # "Exames não enviados" entra inteiro
+        else:
+            for w in main[:3]:            # "Total de atendimentos" -> "atendimentos"
+                add(w)
+    return out[:limit]
+
+
 def _short_title(text: str, limit: int = 80) -> str:
     """Título da conversa a partir da 1ª mensagem, cortado numa palavra inteira."""
     t = re.sub(r"\s+", " ", text or "").strip()
@@ -776,9 +835,10 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
             return await _serialize(conn, conv)
 
-    @router.get("/conversations/{conv_id}/suggested-name")
-    async def suggested_name(conv_id: str, user: dict = Depends(require_user)):
-        """Nome para publicar: o título escrito no .rtm mais recente da conversa."""
+    @router.get("/conversations/{conv_id}/suggestions")
+    async def publish_suggestions(conv_id: str, user: dict = Depends(require_user)):
+        """Sugestões para publicar, tiradas do .rtm mais recente da conversa:
+        o título escrito no relatório e palavras-chave para a busca."""
         cid = _conv_uuid(conv_id)
         async with get_pool().acquire() as conn:
             await _load_conv(conn, cid, user)
@@ -786,9 +846,10 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                 "SELECT storage_key FROM ai_files WHERE conversation_id=$1 AND lower(original_name) LIKE '%.rtm' "
                 "ORDER BY id DESC LIMIT 1", cid)
         if not row:
-            return {"name": None}
+            return {"name": None, "keywords": []}
         data = await run_in_threadpool(get_object, row["storage_key"])
-        return {"name": rtm_title(data)}
+        title = rtm_title(data)
+        return {"name": title, "keywords": rtm_keywords(data, title)}
 
     @router.post("/conversations/{conv_id}/publish")
     async def publish(

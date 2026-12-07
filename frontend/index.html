@@ -706,7 +706,7 @@ textarea.finput{resize:vertical;min-height:72px}
             <div class="sel-wrap"><select class="finput" id="pub-cat"></select></div>
           </div>
           <input class="finput" id="pub-desc" placeholder="Descrição (o que o relatório mostra)">
-          <input class="finput" id="pub-kw" placeholder="Palavras-chave, separadas por vírgula">
+          <input class="finput" id="pub-kw" placeholder="Palavras-chave, separadas por vírgula" title="Sugeridas a partir do relatório. Pode editar, apagar ou acrescentar.">
           <div class="frow">
             <label class="pub-file"><span id="pub-pdf-hint">PDF de exemplo (do teste no cliente) — vira a capa do card</span>
               <input type="file" id="pub-pdf" accept=".pdf" class="finput"></label>
@@ -1762,11 +1762,15 @@ function toggleBox(id) {
       AI.pubFor = AI.cur.id;
       ['pub-name','pub-desc','pub-kw','pub-pdf','pub-img'].forEach(i => { document.getElementById(i).value = ''; });
       document.getElementById('pub-name').value = suggestReportName(AI.cur);
-      // Melhor ainda: o título escrito dentro do .rtm (com acentos).
+      // Melhor ainda: o título escrito dentro do .rtm (com acentos) e palavras-chave.
+      // São só sugestões: o que a pessoa já tiver digitado não é trocado.
       const convId = AI.cur.id;
-      api(`/api/ai/conversations/${encodeURIComponent(convId)}/suggested-name`).then(r => {
+      api(`/api/ai/conversations/${encodeURIComponent(convId)}/suggestions`).then(r => {
+        if (!r || AI.pubFor !== convId) return;
         const inp = document.getElementById('pub-name');
-        if (r && r.name && AI.pubFor === convId && inp.value === suggestReportName(AI.cur)) inp.value = r.name;
+        if (r.name && inp.value === suggestReportName(AI.cur)) inp.value = r.name;
+        const kw = document.getElementById('pub-kw');
+        if (r.keywords?.length && !kw.value.trim()) kw.value = r.keywords.join(', ');
       }).catch(() => {});
     }
     const convPdf = (AI.cur?.messages||[]).flatMap(m => m.files||[]).map(f => f.name).filter(n => /\.pdf$/i.test(n)).pop();
