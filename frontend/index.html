@@ -1762,6 +1762,12 @@ function toggleBox(id) {
       AI.pubFor = AI.cur.id;
       ['pub-name','pub-desc','pub-kw','pub-pdf','pub-img'].forEach(i => { document.getElementById(i).value = ''; });
       document.getElementById('pub-name').value = suggestReportName(AI.cur);
+      // Melhor ainda: o título escrito dentro do .rtm (com acentos).
+      const convId = AI.cur.id;
+      api(`/api/ai/conversations/${encodeURIComponent(convId)}/suggested-name`).then(r => {
+        const inp = document.getElementById('pub-name');
+        if (r && r.name && AI.pubFor === convId && inp.value === suggestReportName(AI.cur)) inp.value = r.name;
+      }).catch(() => {});
     }
     const convPdf = (AI.cur?.messages||[]).flatMap(m => m.files||[]).map(f => f.name).filter(n => /\.pdf$/i.test(n)).pop();
     document.getElementById('pub-pdf-hint').textContent = convPdf

@@ -144,6 +144,58 @@ def _display_name(name: str) -> str:
     return re.sub(r"[\r\n\x00-\x1f\x7f/\\]", "", (name or "")).strip()[:200] or "arquivo"
 
 
+_DFM_PIECE = re.compile(r"'((?:[^']|'')*)'|#(\d+)")
+
+
+def _dfm_string(expr: str) -> str:
+    """Decodifica uma string de .rtm/.dfm: 'Laudos N'#227'o' -> 'Laudos Não'."""
+    out = []
+    for lit, code in _DFM_PIECE.findall(expr):
+        out.append(chr(int(code)) if code else lit.replace("''", "'"))
+    return "".join(out)
+
+
+def rtm_title(data: bytes) -> Optional[str]:
+    """Título do relatório: o primeiro texto do cabeçalho do .rtm que pareça um
+    título (não é rótulo 'Período:', nem só o nome do sistema)."""
+    try:
+        text = data.decode("cp1252", errors="replace")
+    except Exception:
+        return None
+    lines = text.splitlines()
+    in_header = False
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if re.match(r"object \w+: Tpp(Title|Header)Band", line):
+            in_header = True
+        elif re.match(r"object \w+: Tpp\w*Band", line):
+            if in_header:
+                break
+        elif in_header and re.match(r"(Caption|Text) =", line):
+            expr = line.split("=", 1)[1].strip()
+            # Valor em várias linhas: Caption =\n 'parte 1' +\n 'parte 2'
+            while (not expr or expr.endswith("+")) and i + 1 < len(lines):
+                i += 1
+                expr = expr.rstrip("+ ") + " " + lines[i].strip()
+            value = re.sub(r"\s+", " ", _dfm_string(expr)).strip()
+            if (len(value) >= 6 and not value.endswith(":")
+                    and value.lower() not in ("autolac", "wmi", "wmi solutions", "report")
+                    and re.search(r"[A-Za-zÀ-ú]{3}", value)):
+                return value[:120]
+        i += 1
+    return None
+
+
+def _short_title(text: str, limit: int = 80) -> str:
+    """Título da conversa a partir da 1ª mensagem, cortado numa palavra inteira."""
+    t = re.sub(r"\s+", " ", text or "").strip()
+    if len(t) <= limit:
+        return t
+    cut = t[:limit].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+    return (cut or t[:limit]) + "…"
+
+
 def _mime(name: str) -> str:
     return MIME_BY_EXT.get(os.path.splitext(name)[1].lower(), "application/octet-stream")
 
@@ -487,6 +539,12 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                     for name, data in latest.items():
                         if len(data) <= AI_MAX_FILE_MB * 1024 * 1024:
                             await _store_file(conn, conv_id, message_id, name, data)
+                    # Com um .rtm novo, a conversa passa a ter o título do relatório.
+                    new_title = next((rtm_title(d) for n, d in reversed(list(latest.items()))
+                                      if n.lower().endswith(".rtm")), None)
+                    if new_title:
+                        await conn.execute("UPDATE ai_conversations SET title=$1 WHERE id=$2",
+                                           new_title, conv_id)
                     await conn.execute(
                         "UPDATE ai_conversations SET container_id=$1, updated_at=NOW() WHERE id=$2",
                         container_id, conv_id)
@@ -640,7 +698,7 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
     @router.post("/conversations")
     async def create_conversation(request: Request, user: dict = Depends(require_user)):
         text, files = await _read_message(request)
-        title = re.sub(r"\s+", " ", text)[:80]
+        title = _short_title(text)
         async with get_pool().acquire() as conn:
             await _check_daily_limit(conn, user)
             conv_id = await conn.fetchval(
@@ -717,6 +775,20 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                 "UPDATE ai_conversations SET status='idle', help_requested=FALSE, updated_at=NOW() WHERE id=$1", cid)
             conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
             return await _serialize(conn, conv)
+
+    @router.get("/conversations/{conv_id}/suggested-name")
+    async def suggested_name(conv_id: str, user: dict = Depends(require_user)):
+        """Nome para publicar: o título escrito no .rtm mais recente da conversa."""
+        cid = _conv_uuid(conv_id)
+        async with get_pool().acquire() as conn:
+            await _load_conv(conn, cid, user)
+            row = await conn.fetchrow(
+                "SELECT storage_key FROM ai_files WHERE conversation_id=$1 AND lower(original_name) LIKE '%.rtm' "
+                "ORDER BY id DESC LIMIT 1", cid)
+        if not row:
+            return {"name": None}
+        data = await run_in_threadpool(get_object, row["storage_key"])
+        return {"name": rtm_title(data)}
 
     @router.post("/conversations/{conv_id}/publish")
     async def publish(
