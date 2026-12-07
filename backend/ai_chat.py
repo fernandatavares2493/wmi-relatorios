@@ -14,6 +14,7 @@ O módulo não importa nada de main.py: main chama build_router(...) passando as
 dependências de auth/DB e as funções de storage.
 """
 import asyncio
+import base64
 import io
 import json
 import logging
@@ -24,7 +25,7 @@ import uuid
 import zipfile
 from typing import Callable, List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -42,6 +43,9 @@ AI_MAX_CONTINUES   = 8          # limite de pause_turn por mensagem
 AI_MAX_FILE_MB     = 20         # por arquivo gerado/anexado
 MAX_SKILL_MB       = 30         # limite da API de Skills (descompactado)
 MAX_MESSAGE_CHARS  = 20000      # cliente costuma colar resultado de consulta
+MAX_ATTACHMENTS    = 3          # anexos por mensagem do usuário
+MAX_PDF_MB         = 10         # PDF anexado (vai para a IA ler)
+MAX_IMG_MB         = 5          # limite da API para imagem
 
 SKILL_FOLDER_DEFAULT = "autolac-relatorios"
 
@@ -57,6 +61,7 @@ Regras desta conversa:
 - Ao entregar, inclua um passo a passo curto de como importar no Autolac, as premissas que você adotou e um pedido para testar e colar aqui qualquer erro que aparecer.
 - Se o pedido não for sobre relatórios do Autolac, explique com gentileza que este chat só ajuda com isso.
 - Se você não conseguir resolver, sugira o botão "Pedir ajuda ao suporte" desta tela.
+- A pessoa pode anexar o PDF do relatório impresso no Autolac ou um print da tela. Leia o anexo e confira com o que foi pedido: colunas, filtros, totais, quebras e se há linhas faltando ou sobrando. Diga em poucas linhas se está certo. Se algo estiver errado, corrija e envie os arquivos de novo.
 - Você não publica nada no repositório de relatórios. Se a pessoa pedir para publicar, diga que, depois de testado no Autolac, a equipe WMI publica pelo botão "Publicar" desta tela, e que ela pode anexar o PDF de exemplo tirado no teste."""
 
 MIME_BY_EXT = {
@@ -189,15 +194,36 @@ def parse_skill_zip(data: bytes):
     return files, skill_name
 
 
-def build_api_messages(rows) -> list:
+def attachment_block(mime: str, data: bytes):
+    """Bloco da API para um anexo do usuário (PDF ou imagem); None se o tipo não for lido."""
+    b64 = base64.standard_b64encode(data).decode("ascii")
+    if mime == "application/pdf":
+        return {"type": "document", "source": {"type": "base64", "media_type": mime, "data": b64}}
+    if mime in ("image/png", "image/jpeg"):
+        return {"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
+    return None
+
+
+def build_api_messages(rows, attachments: Optional[dict] = None) -> list:
     """Monta o histórico para a API a partir das mensagens salvas (append-only).
     Respostas do Claude voltam exatamente como vieram (api_content); mensagens do
-    suporte entram como fala do usuário, marcadas."""
+    suporte entram como fala do usuário, marcadas.
+    attachments: {message_id: [(nome, mime, bytes)]} com os anexos do usuário."""
+    attachments = attachments or {}
     msgs = []
     for r in rows:
         role = r["role"]
         if role == "user":
-            msgs.append({"role": "user", "content": r["text"]})
+            blocks = []
+            for _name, mime, data in attachments.get(r["id"], []):
+                b = attachment_block(mime, data)
+                if b:
+                    blocks.append(b)
+            if blocks:
+                blocks.append({"type": "text", "text": r["text"]})
+                msgs.append({"role": "user", "content": blocks})
+            else:
+                msgs.append({"role": "user", "content": r["text"]})
         elif role == "support":
             msgs.append({"role": "user",
                          "content": f"[Mensagem da equipe de suporte WMI]\n{r['text']}"})
@@ -411,9 +437,17 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                 skill_id = await _ensure_skill_synced(conn)
                 conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", conv_id)
                 rows = await conn.fetch(
-                    "SELECT role, text, api_content FROM ai_messages WHERE conversation_id=$1 ORDER BY id",
+                    "SELECT id, role, text, api_content FROM ai_messages WHERE conversation_id=$1 ORDER BY id",
                     conv_id)
-            messages = build_api_messages(rows)
+                att_rows = await conn.fetch(
+                    """SELECT f.message_id, f.original_name, f.mime_type, f.storage_key
+                       FROM ai_files f JOIN ai_messages m ON m.id = f.message_id
+                       WHERE f.conversation_id=$1 AND m.role='user' ORDER BY f.id""", conv_id)
+            attachments = {}
+            for a in att_rows:
+                data = await run_in_threadpool(get_object, a["storage_key"])
+                attachments.setdefault(a["message_id"], []).append((a["original_name"], a["mime_type"], data))
+            messages = build_api_messages(rows, attachments)
             container_id = conv["container_id"]
 
             for _ in range(AI_MAX_CONTINUES):
@@ -499,19 +533,58 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         running.add(task)
         task.add_done_callback(running.discard)
 
-    async def _accept_user_message(conn, conv_id: uuid.UUID, user: dict, text: str):
-        """Grava a mensagem e decide: turno da IA ou fila do suporte."""
+    async def _accept_user_message(conn, conv_id: uuid.UUID, user: dict, text: str, files=()):
+        """Grava a mensagem (e os anexos) e decide: turno da IA ou fila do suporte."""
         enabled = await _ai_enabled(conn)
         status = "processing" if enabled else "waiting_support"
         async with conn.transaction():
-            await conn.execute(
-                "INSERT INTO ai_messages (conversation_id, role, author, text) VALUES ($1, 'user', $2, $3)",
+            message_id = await conn.fetchval(
+                "INSERT INTO ai_messages (conversation_id, role, author, text) VALUES ($1, 'user', $2, $3) RETURNING id",
                 conv_id, user["email"], text)
+            for name, data in files:
+                await _store_file(conn, conv_id, message_id, name, data)
             await conn.execute(
                 "UPDATE ai_conversations SET status=$1, last_error=NULL, updated_at=NOW() WHERE id=$2",
                 status, conv_id)
         if enabled:
             _spawn(conv_id)
+
+    async def _read_message(request: Request):
+        """Aceita JSON {message} ou multipart (message + files). Devolve (texto, [(nome, bytes)])."""
+        ctype = request.headers.get("content-type", "")
+        if not ctype.startswith("multipart/form-data"):
+            try:
+                body = await request.json()
+            except Exception:
+                raise HTTPException(400, "Requisição inválida")
+            return _clean_text((body or {}).get("message", "")), []
+        form = await request.form()
+        uploads = [u for u in form.getlist("files") if getattr(u, "filename", None)]
+        if len(uploads) > MAX_ATTACHMENTS:
+            raise HTTPException(400, f"Envie no máximo {MAX_ATTACHMENTS} arquivos por mensagem")
+        files = []
+        for up in uploads:
+            name = _display_name(up.filename)
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in (".pdf", ".png", ".jpg", ".jpeg"):
+                raise HTTPException(400, f"'{name}': anexe um PDF ou uma imagem (PNG ou JPG)")
+            limit = MAX_PDF_MB if ext == ".pdf" else MAX_IMG_MB
+            data = await up.read(limit * 1024 * 1024 + 1)
+            if len(data) > limit * 1024 * 1024:
+                raise HTTPException(413, f"'{name}' passa de {limit} MB")
+            if ext == ".pdf":
+                magic_ok = data.startswith(b"%PDF")
+            elif ext == ".png":
+                magic_ok = data.startswith(b"\x89PNG")
+            else:
+                magic_ok = data.startswith(b"\xff\xd8")
+            if not magic_ok:
+                raise HTTPException(400, f"'{name}' não parece ser um arquivo {ext} válido")
+            files.append((name, data))
+        text = str(form.get("message") or "").replace("\x00", "").strip()
+        if not text and files:
+            text = "Segue em anexo o relatório impresso no Autolac."
+        return _clean_text(text), files
 
     def _clean_text(text: str) -> str:
         text = (text or "").replace("\x00", "").strip()
@@ -565,15 +638,15 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         } for r in rows]
 
     @router.post("/conversations")
-    async def create_conversation(body: dict, user: dict = Depends(require_user)):
-        text = _clean_text(body.get("message", ""))
+    async def create_conversation(request: Request, user: dict = Depends(require_user)):
+        text, files = await _read_message(request)
         title = re.sub(r"\s+", " ", text)[:80]
         async with get_pool().acquire() as conn:
             await _check_daily_limit(conn, user)
             conv_id = await conn.fetchval(
                 "INSERT INTO ai_conversations (user_email, title) VALUES ($1, $2) RETURNING id",
                 user["email"], title)
-            await _accept_user_message(conn, conv_id, user, text)
+            await _accept_user_message(conn, conv_id, user, text, files)
             conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", conv_id)
             return await _serialize(conn, conv)
 
@@ -584,15 +657,15 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             return await _serialize(conn, conv)
 
     @router.post("/conversations/{conv_id}/messages")
-    async def send_message(conv_id: str, body: dict, user: dict = Depends(require_user)):
-        text = _clean_text(body.get("message", ""))
+    async def send_message(conv_id: str, request: Request, user: dict = Depends(require_user)):
+        text, files = await _read_message(request)
         cid = _conv_uuid(conv_id)
         async with get_pool().acquire() as conn:
             conv = await _load_conv(conn, cid, user)
             if conv["status"] == "processing":
                 raise HTTPException(409, "A IA ainda está respondendo a mensagem anterior")
             await _check_daily_limit(conn, user)
-            await _accept_user_message(conn, cid, user, text)
+            await _accept_user_message(conn, cid, user, text, files)
             conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
             return await _serialize(conn, conv)
 
@@ -687,6 +760,14 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                     picked[role] = row
             if "main" not in picked:
                 raise HTTPException(400, "Esta conversa ainda não tem um arquivo .rtm")
+            # Sem PDF no formulário, usa o PDF mais recente anexado na conversa.
+            if not any(a[0] == "pdf" for a in attachments):
+                pdf_row = await conn.fetchrow(
+                    "SELECT * FROM ai_files WHERE conversation_id=$1 AND lower(original_name) LIKE '%.pdf' "
+                    "ORDER BY id DESC LIMIT 1", cid)
+                if pdf_row:
+                    data = await run_in_threadpool(get_object, pdf_row["storage_key"])
+                    attachments.append(("pdf", pdf_row["original_name"], data, "application/pdf"))
 
             report_id = uuid.uuid4()
             new_keys = []

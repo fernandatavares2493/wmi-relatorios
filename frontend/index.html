@@ -398,6 +398,10 @@ textarea.finput{resize:vertical;min-height:72px}
 .chat-admin-box h4{font-size:var(--font-size-sm);color:var(--color-gray-300)}
 .empty-cta{margin-top:var(--space-5)}
 #chat-list-toggle{display:none}
+.chat-chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.chat-chips:empty{display:none}
+.chat-chip{display:inline-flex;align-items:center;gap:var(--space-2);padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--glass-border);font-size:var(--font-size-xs);color:var(--color-gray-300)}
+.chat-chip button{background:none;border:0;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0}
 .pub-file{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--font-size-xs);color:var(--color-gray-400);flex:1;min-width:220px}
 .msg-note a{color:var(--color-cyan-300,#67e8f9);cursor:pointer;text-decoration:underline}
 .chat-mic{min-width:48px;font-size:18px}
@@ -704,7 +708,7 @@ textarea.finput{resize:vertical;min-height:72px}
           <input class="finput" id="pub-desc" placeholder="Descrição (o que o relatório mostra)">
           <input class="finput" id="pub-kw" placeholder="Palavras-chave, separadas por vírgula">
           <div class="frow">
-            <label class="pub-file">PDF de exemplo (do teste no cliente) — vira a capa do card
+            <label class="pub-file"><span id="pub-pdf-hint">PDF de exemplo (do teste no cliente) — vira a capa do card</span>
               <input type="file" id="pub-pdf" accept=".pdf" class="finput"></label>
             <label class="pub-file">Print da tela (opcional)
               <input type="file" id="pub-img" accept=".png,.jpg,.jpeg" class="finput"></label>
@@ -712,9 +716,12 @@ textarea.finput{resize:vertical;min-height:72px}
           <div><button class="btn btn-primary btn-sm" id="pub-btn" onclick="publishFromChat()">Publicar</button></div>
         </div>
         <div class="chat-input">
+          <div class="chat-chips" id="chat-chips"></div>
           <div class="chat-input-row">
             <textarea class="finput" id="chat-text" placeholder="Descreva o relatório que você precisa... (Enter envia, Shift+Enter quebra linha)"
               onkeydown="chatKey(event)"></textarea>
+            <input type="file" id="chat-attach" accept=".pdf,.png,.jpg,.jpeg" multiple style="display:none" onchange="addChatFiles(this)">
+            <button class="btn btn-ghost btn-md chat-mic" id="chat-attach-btn" onclick="document.getElementById('chat-attach').click()" title="Anexar o PDF do relatório impresso ou um print">📎</button>
             <button class="btn btn-ghost btn-md chat-mic" id="chat-mic" onclick="toggleMic()" title="Falar em vez de digitar" style="display:none">🎤</button>
             <button class="btn btn-primary btn-md" id="chat-send" onclick="sendChat()">Enviar</button>
           </div>
@@ -1756,6 +1763,10 @@ function toggleBox(id) {
       ['pub-name','pub-desc','pub-kw','pub-pdf','pub-img'].forEach(i => { document.getElementById(i).value = ''; });
       document.getElementById('pub-name').value = suggestReportName(AI.cur);
     }
+    const convPdf = (AI.cur?.messages||[]).flatMap(m => m.files||[]).map(f => f.name).filter(n => /\.pdf$/i.test(n)).pop();
+    document.getElementById('pub-pdf-hint').textContent = convPdf
+      ? `PDF de exemplo: será usado "${convPdf}", anexado na conversa (ou escolha outro)`
+      : 'PDF de exemplo (do teste no cliente) — vira a capa do card';
   }
 }
 
@@ -1825,18 +1836,48 @@ function errText(e, fallback) {
   return fallback;
 }
 
+// ── Anexos da mensagem (PDF do relatório impresso ou print) ──
+const CHAT_FILES = [];
+const ATTACH_MAX = 3;
+function addChatFiles(input) {
+  for (const f of input.files) {
+    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    if (!['pdf','png','jpg','jpeg'].includes(ext)) { toast(`'${f.name}': anexe um PDF ou uma imagem`, 'err'); continue; }
+    const lim = ext === 'pdf' ? 10 : 5;
+    if (f.size > lim * 1024 * 1024) { toast(`'${f.name}' passa de ${lim} MB`, 'err'); continue; }
+    if (CHAT_FILES.length >= ATTACH_MAX) { toast(`No máximo ${ATTACH_MAX} arquivos por mensagem`, 'err'); break; }
+    CHAT_FILES.push(f);
+  }
+  input.value = '';
+  renderChatChips();
+}
+function removeChatFile(i) { CHAT_FILES.splice(i, 1); renderChatChips(); }
+function renderChatChips() {
+  document.getElementById('chat-chips').innerHTML = CHAT_FILES.map((f, i) =>
+    `<span class="chat-chip">${fIcon('', f.name)} ${esc(f.name)}<button title="Remover" onclick="removeChatFile(${i})">✕</button></span>`).join('');
+}
+
 async function sendChat() {
   stopMic(true);
   const ta = document.getElementById('chat-text');
   const text = ta.value.trim();
-  if (!text || AI.sending) return;
+  if ((!text && !CHAT_FILES.length) || AI.sending) return;
   AI.sending = true; updateChatControls();
   try {
-    const opts = {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message:text})};
+    let opts;
+    if (CHAT_FILES.length) {
+      const fd = new FormData();
+      fd.append('message', text);
+      CHAT_FILES.forEach(f => fd.append('files', f));
+      opts = {method:'POST', body: fd};
+    } else {
+      opts = {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message:text})};
+    }
     AI.cur = AI.cur
       ? await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/messages`, opts)
       : await api('/api/ai/conversations', opts);
     ta.value = '';
+    CHAT_FILES.length = 0; renderChatChips();
     renderThread(); await loadChatList(); schedulePoll();
     try { AI.status = await api('/api/ai/status'); renderChatNotice(); } catch(_) {}
   } catch(e) {
