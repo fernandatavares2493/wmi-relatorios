@@ -398,6 +398,9 @@ textarea.finput{resize:vertical;min-height:72px}
 .chat-admin-box h4{font-size:var(--font-size-sm);color:var(--color-gray-300)}
 .empty-cta{margin-top:var(--space-5)}
 #chat-list-toggle{display:none}
+.chat-mic{min-width:48px;font-size:18px}
+.chat-mic.rec{background:rgba(239,68,68,.18);border-color:rgba(239,68,68,.6);color:#fca5a5;animation:micPulse 1.2s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.45)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
 @media (max-width:820px){
   .chat-wrap{grid-template-columns:1fr}
   .chat-side{display:none}
@@ -704,6 +707,7 @@ textarea.finput{resize:vertical;min-height:72px}
           <div class="chat-input-row">
             <textarea class="finput" id="chat-text" placeholder="Descreva o relatório que você precisa... (Enter envia, Shift+Enter quebra linha)"
               onkeydown="chatKey(event)"></textarea>
+            <button class="btn btn-ghost btn-md chat-mic" id="chat-mic" onclick="toggleMic()" title="Falar em vez de digitar" style="display:none">🎤</button>
             <button class="btn btn-primary btn-md" id="chat-send" onclick="sendChat()">Enviar</button>
           </div>
           <div class="chat-input-foot">
@@ -1579,6 +1583,7 @@ let AI = {status:null, convs:[], cur:null, scope:'mine', poll:null, sending:fals
 
 async function openChat(prefill) {
   openOv('ov-chat');
+  initMic();
   document.getElementById('chat-wrap').classList.remove('show-list');
   try { AI.status = await api('/api/ai/status'); } catch(e) { AI.status = null; }
   renderChatNotice();
@@ -1591,7 +1596,7 @@ function openChatWithSearch() {
   AI.cur = null;
   openChat(q ? `Preciso de um relatório de ${q}` : '');
 }
-function closeChat() { stopChatPoll(); closeOv('ov-chat'); }
+function closeChat() { stopMic(true); stopChatPoll(); closeOv('ov-chat'); }
 
 function renderChatNotice() {
   const el = document.getElementById('chat-notice');
@@ -1740,6 +1745,65 @@ function toggleBox(id) {
   }
 }
 
+// ── Ditado por voz (Web Speech API do navegador: Chrome e Edge) ──
+const MIC = { rec: null, on: false, base: '', final: '' };
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+function initMic() {
+  const btn = document.getElementById('chat-mic');
+  if (btn && SpeechRec) btn.style.display = '';
+}
+function setMicUI(on) {
+  const btn = document.getElementById('chat-mic');
+  if (!btn) return;
+  btn.classList.toggle('rec', on);
+  btn.textContent = on ? '⏹' : '🎤';
+  btn.title = on ? 'Parar de gravar' : 'Falar em vez de digitar';
+}
+function toggleMic() { MIC.on ? stopMic() : startMic(); }
+function startMic() {
+  if (!SpeechRec || MIC.on) return;
+  const ta = document.getElementById('chat-text');
+  const rec = new SpeechRec();
+  rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+  MIC.base = ta.value && !/\s$/.test(ta.value) ? ta.value + ' ' : ta.value;
+  MIC.final = '';
+  rec.onresult = ev => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) MIC.final += r[0].transcript.trim() + ' ';
+      else interim += r[0].transcript;
+    }
+    ta.value = MIC.base + MIC.final + interim;
+    ta.scrollTop = ta.scrollHeight;
+  };
+  rec.onerror = ev => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')
+      toast('O navegador bloqueou o microfone. Libere o acesso no cadeado da barra de endereço.', 'err');
+    else if (ev.error === 'no-speech') toast('Não ouvi nada. Tente de novo.', 'err');
+    else if (ev.error !== 'aborted') toast('Não foi possível usar o microfone (' + ev.error + ').', 'err');
+  };
+  // O navegador encerra sozinho depois de um tempo em silêncio; reinicia enquanto estiver ligado.
+  rec.onend = () => {
+    if (MIC.on && MIC.rec === rec) {
+      MIC.base = ta.value && !/\s$/.test(ta.value) ? ta.value + ' ' : ta.value; MIC.final = '';
+      try { rec.start(); return; } catch(_) {}
+    }
+    if (MIC.rec === rec) { MIC.on = false; MIC.rec = null; setMicUI(false); }
+  };
+  try { rec.start(); } catch(e) { toast('Não foi possível iniciar o microfone.', 'err'); return; }
+  MIC.rec = rec; MIC.on = true; setMicUI(true); ta.focus();
+}
+// abort = descarta o que ainda não foi transcrito (usado ao enviar, para não reescrever a caixa já limpa).
+function stopMic(abort) {
+  if (!MIC.rec) return;
+  const rec = MIC.rec;
+  MIC.on = false;
+  if (abort) { rec.onresult = null; MIC.rec = null; }
+  try { abort ? rec.abort() : rec.stop(); } catch(_) {}
+  setMicUI(false);
+}
+
 function chatKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }
 
 function errText(e, fallback) {
@@ -1748,6 +1812,7 @@ function errText(e, fallback) {
 }
 
 async function sendChat() {
+  stopMic(true);
   const ta = document.getElementById('chat-text');
   const text = ta.value.trim();
   if (!text || AI.sending) return;
