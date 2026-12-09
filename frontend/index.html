@@ -683,7 +683,7 @@ textarea.finput{resize:vertical;min-height:72px}
           <button class="btn btn-primary btn-sm" onclick="newChat()">+ Nova conversa</button>
           <div class="chat-scope" data-admin>
             <span class="pill active" id="chat-scope-mine" onclick="setChatScope('mine')">Minhas</span>
-            <span class="pill" id="chat-scope-all" onclick="setChatScope('all')">Todas (suporte)</span>
+            <span class="pill" id="chat-scope-all" onclick="setChatScope('all')">Todas</span>
           </div>
         </div>
         <div class="chat-list" id="chat-list"></div>
@@ -691,14 +691,6 @@ textarea.finput{resize:vertical;min-height:72px}
       <section class="chat-main">
         <div class="chat-notice" id="chat-notice" style="display:none"></div>
         <div class="chat-thread" id="chat-thread"></div>
-        <div class="chat-admin-box" id="chat-reply-box">
-          <h4>Responder como suporte</h4>
-          <textarea class="finput" id="chat-reply-text" placeholder="Mensagem para o cliente..."></textarea>
-          <div style="display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap">
-            <input type="file" id="chat-reply-files" multiple accept=".rtm,.lab,.sql,.txt,.pdf,.zip" class="finput" style="flex:1;min-width:220px">
-            <button class="btn btn-primary btn-sm" onclick="sendSupportReply()">Enviar resposta</button>
-          </div>
-        </div>
         <div class="chat-admin-box" id="chat-publish-box">
           <h4>Publicar no repositório (usa o .rtm e o .lab mais recentes desta conversa)</h4>
           <div class="frow">
@@ -729,9 +721,7 @@ textarea.finput{resize:vertical;min-height:72px}
             <span id="chat-foot-info"></span>
             <span style="display:flex;gap:var(--space-2);flex-wrap:wrap">
               <button class="btn btn-ghost btn-xs" id="chat-list-toggle" onclick="toggleChatList()">☰ Conversas</button>
-              <button class="btn btn-ghost btn-xs" id="chat-reply-toggle" onclick="toggleBox('chat-reply-box')">↩ Responder como suporte</button>
               <button class="btn btn-ghost btn-xs" id="chat-publish-toggle" onclick="toggleBox('chat-publish-box')">📤 Publicar</button>
-              <button class="btn btn-ghost btn-xs" id="chat-help" onclick="requestHelp()">🙋 Pedir ajuda ao suporte</button>
             </span>
           </div>
         </div>
@@ -1617,7 +1607,7 @@ function renderChatNotice() {
   const el = document.getElementById('chat-notice');
   const st = AI.status;
   if (st && !st.ai_enabled) {
-    el.textContent = 'A IA ainda está sendo configurada. Descreva o relatório normalmente: o seu pedido vai para a equipe de suporte, que responde aqui mesmo.';
+    el.textContent = 'O assistente de relatórios está indisponível no momento. Tente de novo mais tarde.';
     el.style.display = '';
   } else { el.style.display = 'none'; }
   const foot = document.getElementById('chat-foot-info');
@@ -1651,9 +1641,7 @@ function setChatScope(scope) {
   loadChatList();
 }
 function statusBadge(c) {
-  if (c.help_requested) return '<span class="chat-badge warn">pediu ajuda</span>';
   if (c.status==='processing') return '<span class="chat-badge busy">IA respondendo</span>';
-  if (c.status==='waiting_support') return '<span class="chat-badge warn">aguardando suporte</span>';
   if (c.status==='error') return '<span class="chat-badge err">erro</span>';
   return '';
 }
@@ -1726,8 +1714,6 @@ function renderThread() {
   }).join('');
   if (c.status === 'processing') th.insertAdjacentHTML('beforeend',
     '<div class="chat-typing"><span class="spin"></span>A IA está trabalhando no seu relatório… isso pode levar alguns minutos.</div>');
-  else if (c.status === 'waiting_support') th.insertAdjacentHTML('beforeend',
-    '<div class="msg msg-note">Pedido recebido. A equipe de suporte vai responder aqui; você pode fechar esta janela e voltar depois.</div>');
   if (c.published_report_id) th.insertAdjacentHTML('beforeend',
     `<div class="msg msg-note">✓ Este relatório já foi publicado no repositório. <a onclick="goToReport('${esc(c.published_report_id)}')">Ver relatório</a></div>`);
   th.scrollTop = th.scrollHeight;
@@ -1738,18 +1724,16 @@ function updateChatControls() {
   const c = AI.cur, busy = !!(c && c.status === 'processing');
   const ownOrNew = !c || c.user_email === ME.email;
   const ta = document.getElementById('chat-text');
-  document.getElementById('chat-send').disabled = busy || AI.sending || !ownOrNew;
-  ta.disabled = !ownOrNew;
+  const aiOff = !!(AI.status && !AI.status.ai_enabled);
+  document.getElementById('chat-send').disabled = busy || AI.sending || !ownOrNew || aiOff;
+  ta.disabled = !ownOrNew || aiOff;
   ta.placeholder = ownOrNew
     ? 'Descreva o relatório que você precisa... (Enter envia, Shift+Enter quebra linha)'
-    : 'Conversa de outro usuário: responda pelo "Responder como suporte".';
-  // Sem IA, a conversa já vai para o suporte: o botão de ajuda seria redundante.
-  const aiOn = !!(AI.status && AI.status.ai_enabled);
-  document.getElementById('chat-help').style.display = aiOn && c && ownOrNew && !c.help_requested ? '' : 'none';
-  ['chat-reply-toggle','chat-publish-toggle'].forEach(id => {
+    : 'Conversa de outro usuário (somente leitura).';
+  ['chat-publish-toggle'].forEach(id => {
     document.getElementById(id).style.display = ME.is_admin && c ? '' : 'none';
   });
-  if (!c) ['chat-reply-box','chat-publish-box'].forEach(id => document.getElementById(id).classList.remove('open'));
+  if (!c) ['chat-publish-box'].forEach(id => document.getElementById(id).classList.remove('open'));
 }
 function toggleBox(id) {
   const el = document.getElementById(id);
@@ -1911,28 +1895,6 @@ async function pollChat() {
   schedulePoll();
 }
 
-async function requestHelp() {
-  if (!AI.cur) return;
-  try {
-    AI.cur = await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/help`, {method:'POST'});
-    renderThread(); loadChatList(); toast('Pedido de ajuda enviado ao suporte');
-  } catch(e) { toast(errText(e, 'Não foi possível pedir ajuda'), 'err'); }
-}
-
-async function sendSupportReply() {
-  if (!AI.cur) return;
-  const fd = new FormData();
-  fd.append('text', document.getElementById('chat-reply-text').value);
-  for (const f of document.getElementById('chat-reply-files').files) fd.append('files', f);
-  try {
-    AI.cur = await api(`/api/ai/conversations/${encodeURIComponent(AI.cur.id)}/reply`, {method:'POST', body: fd});
-    document.getElementById('chat-reply-text').value = '';
-    document.getElementById('chat-reply-files').value = '';
-    document.getElementById('chat-reply-box').classList.remove('open');
-    renderThread(); loadChatList(); toast('Resposta enviada');
-  } catch(e) { toast(errText(e, 'Não foi possível enviar a resposta'), 'err'); }
-}
-
 // Nome sugerido: o do .rtm mais recente ("Relatorio_Laudos_Nao_Enviados.rtm" -> "Laudos Nao Enviados").
 function suggestReportName(c) {
   const rtm = (c.messages||[]).flatMap(m => m.files||[]).map(f => f.name).filter(n => /\.rtm$/i.test(n)).pop();
@@ -1981,7 +1943,7 @@ function renderSkillInfo() {
   }
   el.innerHTML = `${key}<br>${sk}<br>` + (st.ai_enabled
     ? '<strong style="color:#6EE7B7">IA ligada</strong>'
-    : '<strong style="color:#FCD34D">IA desligada: os pedidos vão para o suporte</strong>');
+    : '<strong style="color:#FCD34D">IA desligada: o chat fica indisponível para os clientes</strong>');
 }
 async function uploadSkill() {
   const inp = document.getElementById('chat-skill-file');

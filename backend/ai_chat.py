@@ -7,8 +7,8 @@ Funciona em dois modos, decididos em tempo de execução:
     do usuário dispara um turno do Claude em segundo plano (o front consulta o
     status a cada poucos segundos), com a skill carregada num container de
     execução de código. Arquivos que a skill gera em $OUTPUT_DIR viram downloads.
-  • IA desligada — a conversa vira um pedido para o suporte: as mensagens ficam
-    "aguardando suporte" e um admin responde (texto + arquivos) pelo próprio portal.
+  • IA desligada — o chat fica indisponível: as mensagens são recusadas com aviso
+    (não abre pedido para o suporte).
 
 O módulo não importa nada de main.py: main chama build_router(...) passando as
 dependências de auth/DB e as funções de storage.
@@ -43,6 +43,7 @@ AI_MAX_CONTINUES   = 8          # limite de pause_turn por mensagem
 AI_MAX_FILE_MB     = 20         # por arquivo gerado/anexado
 MAX_SKILL_MB       = 30         # limite da API de Skills (descompactado)
 MAX_MESSAGE_CHARS  = 20000      # cliente costuma colar resultado de consulta
+AI_OFF_MSG = "O assistente de relatórios está indisponível no momento. Tente de novo mais tarde."
 MAX_ATTACHMENTS    = 3          # anexos por mensagem do usuário
 MAX_PDF_MB         = 10         # PDF anexado (vai para a IA ler)
 MAX_IMG_MB         = 5          # limite da API para imagem
@@ -60,7 +61,7 @@ Regras desta conversa:
 - Não fale de $OUTPUT_DIR, container, scripts internos ou da skill com a pessoa. Diga apenas que os arquivos estão disponíveis para baixar logo abaixo da mensagem.
 - Ao entregar, inclua um passo a passo curto de como importar no Autolac, as premissas que você adotou e um pedido para testar e colar aqui qualquer erro que aparecer.
 - Se o pedido não for sobre relatórios do Autolac, explique com gentileza que este chat só ajuda com isso.
-- Se você não conseguir resolver, sugira o botão "Pedir ajuda ao suporte" desta tela.
+- Se você não conseguir resolver, diga com clareza o que faltou e peça à pessoa os detalhes ou o resultado de consulta que ajudariam. Não mande a pessoa abrir chamado.
 - A pessoa pode anexar o PDF do relatório impresso no Autolac ou um print da tela. Leia o anexo e confira com o que foi pedido: colunas, filtros, totais, quebras e se há linhas faltando ou sobrando. Diga em poucas linhas se está certo. Se algo estiver errado, corrija e envie os arquivos de novo.
 - Você não publica nada no repositório de relatórios. Se a pessoa pedir para publicar, diga que, depois de testado no Autolac, a equipe WMI publica pelo botão "Publicar" desta tela, e que ela pode anexar o PDF de exemplo tirado no teste."""
 
@@ -517,7 +518,7 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             user["email"])
         if used >= AI_DAILY_MSG_LIMIT:
             raise HTTPException(429, f"Você chegou ao limite de {AI_DAILY_MSG_LIMIT} mensagens em 24 horas. "
-                                     "Tente mais tarde ou peça ajuda ao suporte.")
+                                     "Tente de novo mais tarde.")
 
     # ── processamento em segundo plano ─────
     async def _ensure_skill_synced(conn):
@@ -615,7 +616,7 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                 note = None
                 if stop == "refusal":
                     note = ("A IA não conseguiu seguir com este pedido. "
-                            "Use o botão \"Pedir ajuda ao suporte\" que a equipe continua daqui.")
+                            "Tente descrever o relatório de outro jeito.")
                 elif stop == "max_tokens":
                     note = "A resposta ficou longa demais e foi cortada. Peça para a IA continuar."
                 async with pool.acquire() as conn:
@@ -639,8 +640,7 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             async with pool.acquire() as conn:
                 await conn.execute(
                     "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
-                    conv_id, "Não foi possível falar com a IA agora. Tente enviar de novo em instantes "
-                             "ou use \"Pedir ajuda ao suporte\".")
+                    conv_id, "Não foi possível falar com a IA agora. Tente enviar de novo em instantes.")
                 await conn.execute(
                     "UPDATE ai_conversations SET status='error', last_error=$1, updated_at=NOW() WHERE id=$2",
                     f"{type(e).__name__}: {str(e)[:400]}", conv_id)
@@ -651,9 +651,10 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         task.add_done_callback(running.discard)
 
     async def _accept_user_message(conn, conv_id: uuid.UUID, user: dict, text: str, files=()):
-        """Grava a mensagem (e os anexos) e decide: turno da IA ou fila do suporte."""
-        enabled = await _ai_enabled(conn)
-        status = "processing" if enabled else "waiting_support"
+        """Grava a mensagem (e os anexos) e dispara o turno da IA."""
+        if not await _ai_enabled(conn):
+            raise HTTPException(503, AI_OFF_MSG)
+        status = "processing"
         async with conn.transaction():
             message_id = await conn.fetchval(
                 "INSERT INTO ai_messages (conversation_id, role, author, text) VALUES ($1, 'user', $2, $3) RETURNING id",
@@ -663,8 +664,7 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             await conn.execute(
                 "UPDATE ai_conversations SET status=$1, last_error=NULL, updated_at=NOW() WHERE id=$2",
                 status, conv_id)
-        if enabled:
-            _spawn(conv_id)
+        _spawn(conv_id)
 
     async def _read_message(request: Request):
         """Aceita JSON {message} ou multipart (message + files). Devolve (texto, [(nome, bytes)])."""
@@ -759,6 +759,8 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         text, files = await _read_message(request)
         title = _short_title(text)
         async with get_pool().acquire() as conn:
+            if not await _ai_enabled(conn):
+                raise HTTPException(503, AI_OFF_MSG)
             await _check_daily_limit(conn, user)
             conv_id = await conn.fetchval(
                 "INSERT INTO ai_conversations (user_email, title) VALUES ($1, $2) RETURNING id",
@@ -786,54 +788,6 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
             return await _serialize(conn, conv)
 
-    @router.post("/conversations/{conv_id}/help")
-    async def request_help(conv_id: str, user: dict = Depends(require_user)):
-        cid = _conv_uuid(conv_id)
-        async with get_pool().acquire() as conn:
-            conv = await _load_conv(conn, cid, user)
-            if not conv["help_requested"]:
-                await conn.execute(
-                    "UPDATE ai_conversations SET help_requested=TRUE, updated_at=NOW() WHERE id=$1", cid)
-                await conn.execute(
-                    "INSERT INTO ai_messages (conversation_id, role, text) VALUES ($1, 'note', $2)",
-                    cid, "Pedido de ajuda enviado. A equipe de suporte da WMI vai ver esta conversa e responder aqui.")
-            conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
-            return await _serialize(conn, conv)
-
-    @router.post("/conversations/{conv_id}/reply")
-    async def support_reply(
-        conv_id: str,
-        text: str = Form(""),
-        files: List[UploadFile] = File(default=[]),
-        user: dict = Depends(require_admin),
-    ):
-        cid = _conv_uuid(conv_id)
-        text = (text or "").strip()
-        uploads = [f for f in files if f and f.filename]
-        if not text and not uploads:
-            raise HTTPException(400, "Escreva uma resposta ou anexe arquivos")
-        if len(uploads) > 5:
-            raise HTTPException(400, "Anexe no máximo 5 arquivos")
-        blobs = []
-        for up in uploads:
-            data = await up.read(AI_MAX_FILE_MB * 1024 * 1024 + 1)
-            if len(data) > AI_MAX_FILE_MB * 1024 * 1024:
-                raise HTTPException(413, f"'{up.filename}' passa de {AI_MAX_FILE_MB} MB")
-            blobs.append((up.filename, data))
-        async with get_pool().acquire() as conn:
-            conv = await _load_conv(conn, cid, user)
-            if conv["status"] == "processing":
-                raise HTTPException(409, "A IA está respondendo agora; aguarde para responder")
-            message_id = await conn.fetchval(
-                """INSERT INTO ai_messages (conversation_id, role, author, text)
-                   VALUES ($1, 'support', $2, $3) RETURNING id""",
-                cid, user["email"], text)
-            for name, data in blobs:
-                await _store_file(conn, cid, message_id, name, data)
-            await conn.execute(
-                "UPDATE ai_conversations SET status='idle', help_requested=FALSE, updated_at=NOW() WHERE id=$1", cid)
-            conv = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id=$1", cid)
-            return await _serialize(conn, conv)
 
     @router.get("/conversations/{conv_id}/suggestions")
     async def publish_suggestions(conv_id: str, user: dict = Depends(require_user)):
