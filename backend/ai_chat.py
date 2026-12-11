@@ -39,6 +39,7 @@ AI_MODEL           = os.environ.get("AI_MODEL", "claude-opus-5-5")
 AI_EFFORT          = os.environ.get("AI_EFFORT", "high")          # low|medium|high|xhigh|max
 AI_CODE_EXEC_TOOL  = os.environ.get("AI_CODE_EXEC_TOOL", "code_execution_20250825")
 AI_DAILY_MSG_LIMIT = int(os.environ.get("AI_DAILY_MSG_LIMIT", "40"))  # por usuário (admins isentos)
+AI_CLIENT_DAILY_MSG_LIMIT = int(os.environ.get("AI_CLIENT_DAILY_MSG_LIMIT", str(AI_DAILY_MSG_LIMIT)))
 AI_MAX_CONTINUES   = 8          # limite de pause_turn por mensagem
 AI_MAX_FILE_MB     = 20         # por arquivo gerado/anexado
 MAX_SKILL_MB       = 30         # limite da API de Skills (descompactado)
@@ -64,6 +65,28 @@ Regras desta conversa:
 - Se você não conseguir resolver, diga com clareza o que faltou e peça à pessoa os detalhes ou o resultado de consulta que ajudariam. Não mande a pessoa abrir chamado.
 - A pessoa pode anexar o PDF do relatório impresso no Autolac ou um print da tela. Leia o anexo e confira com o que foi pedido: colunas, filtros, totais, quebras e se há linhas faltando ou sobrando. Diga em poucas linhas se está certo. Se algo estiver errado, corrija e envie os arquivos de novo.
 - Você não publica nada no repositório de relatórios. Se a pessoa pedir para publicar, diga que, depois de testado no Autolac, a equipe WMI publica pelo botão "Publicar" desta tela, e que ela pode anexar o PDF de exemplo tirado no teste."""
+
+# US$ por milhão de tokens (entrada, saída, escrita no cache de 5 min, leitura do cache).
+# Preço oficial da API em 12/2026. Modelo fora da tabela usa o do Opus 5.5.
+AI_PRICES = {
+    "claude-opus-5-5":   (4.00, 20.00, 5.00, 0.20),
+    "claude-opus-5":     (5.00, 25.00, 6.25, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
+    "claude-fable-5-2":  (8.00, 40.00, 10.00, 0.20),
+}
+USD_BRL = float(os.environ.get("AI_USD_BRL", "5.50"))   # só para exibir em reais
+
+
+def usage_cost_usd(model: str, usage: dict) -> float:
+    """Custo de uma resposta da API a partir do bloco 'usage'.
+    O tempo de container da execução de código não entra (a cota gratuita
+    mensal da API cobre o uso do portal)."""
+    pin, pout, pcw, pcr = AI_PRICES.get(model) or AI_PRICES["claude-opus-5-5"]
+    u = usage or {}
+    return ((u.get("input_tokens") or 0) * pin + (u.get("output_tokens") or 0) * pout
+            + (u.get("cache_creation_input_tokens") or 0) * pcw
+            + (u.get("cache_read_input_tokens") or 0) * pcr) / 1_000_000
+
 
 MIME_BY_EXT = {
     ".rtm": "application/octet-stream", ".lab": "application/octet-stream",
@@ -121,6 +144,26 @@ CREATE TABLE IF NOT EXISTS ai_files (
     size_bytes      BIGINT,
     created_at      TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Uma linha por chamada à API: tokens e custo, para medir o gasto por cliente.
+-- Sem chave estrangeira: o custo continua registrado se a conversa for apagada.
+CREATE TABLE IF NOT EXISTS ai_usage (
+    id              SERIAL PRIMARY KEY,
+    conversation_id UUID,
+    message_id      INT,
+    user_email      TEXT NOT NULL,
+    company         TEXT,
+    model           TEXT,
+    input_tokens    INT NOT NULL DEFAULT 0,
+    output_tokens   INT NOT NULL DEFAULT 0,
+    cache_write_tokens INT NOT NULL DEFAULT 0,
+    cache_read_tokens  INT NOT NULL DEFAULT 0,
+    cost_usd        NUMERIC(12,6) NOT NULL DEFAULT 0,
+    raw_usage       JSONB,
+    created_at      TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_time ON ai_usage(created_at);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_conv ON ai_usage(conversation_id);
 
 CREATE INDEX IF NOT EXISTS idx_ai_conv_user    ON ai_conversations(user_email, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_msg_conv     ON ai_messages(conversation_id, id);
@@ -516,8 +559,9 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
             """SELECT COUNT(*) FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id
                WHERE c.user_email=$1 AND m.role='user' AND m.created_at > NOW() - INTERVAL '24 hours'""",
             user["email"])
-        if used >= AI_DAILY_MSG_LIMIT:
-            raise HTTPException(429, f"Você chegou ao limite de {AI_DAILY_MSG_LIMIT} mensagens em 24 horas. "
+        limit = AI_CLIENT_DAILY_MSG_LIMIT if user.get("is_client") else AI_DAILY_MSG_LIMIT
+        if used >= limit:
+            raise HTTPException(429, f"Você chegou ao limite de {limit} mensagens em 24 horas. "
                                      "Tente de novo mais tarde.")
 
     # ── processamento em segundo plano ─────
@@ -585,6 +629,17 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
                         """INSERT INTO ai_messages (conversation_id, role, text, api_content)
                            VALUES ($1, 'assistant', $2, $3::jsonb) RETURNING id""",
                         conv_id, extract_text(content), json.dumps(content))
+                    usage = msg.get("usage") or {}
+                    owner = conv["user_email"]
+                    await conn.execute(
+                        """INSERT INTO ai_usage (conversation_id, message_id, user_email, company, model,
+                               input_tokens, output_tokens, cache_write_tokens, cache_read_tokens,
+                               cost_usd, raw_usage)
+                           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)""",
+                        conv_id, message_id, owner, owner.rsplit("@", 1)[-1], msg.get("model") or AI_MODEL,
+                        usage.get("input_tokens") or 0, usage.get("output_tokens") or 0,
+                        usage.get("cache_creation_input_tokens") or 0, usage.get("cache_read_input_tokens") or 0,
+                        round(usage_cost_usd(msg.get("model") or AI_MODEL, usage), 6), json.dumps(usage))
                     # Se a IA gerar o mesmo arquivo mais de uma vez no turno,
                     # fica só a versão mais recente de cada nome.
                     latest = {}
@@ -725,7 +780,8 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         out = {
             "ai_enabled": key_configured() and skill is not None,
             "logged_in": not user.get("anonymous"),
-            "daily_limit": None if user.get("is_admin") else AI_DAILY_MSG_LIMIT,
+            "daily_limit": None if user.get("is_admin") else (
+                AI_CLIENT_DAILY_MSG_LIMIT if user.get("is_client") else AI_DAILY_MSG_LIMIT),
             "used_today": used,
         }
         if user.get("is_admin"):
@@ -773,7 +829,52 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
     async def get_conversation(conv_id: str, user: dict = Depends(require_user)):
         async with get_pool().acquire() as conn:
             conv = await _load_conv(conn, _conv_uuid(conv_id), user)
-            return await _serialize(conn, conv)
+            out = await _serialize(conn, conv)
+            if user.get("is_admin"):
+                out["cost_usd"] = float(await conn.fetchval(
+                    "SELECT COALESCE(SUM(cost_usd), 0) FROM ai_usage WHERE conversation_id=$1", conv["id"]))
+            return out
+
+    @router.get("/usage")
+    async def usage_report(days: int = 30, user: dict = Depends(require_admin)):
+        """Gasto com a IA nos últimos N dias: total, por empresa, por pessoa e por conversa."""
+        days = max(1, min(int(days), 366))
+        since = f"NOW() - INTERVAL '{days} days'"
+        cols = """COUNT(DISTINCT u.conversation_id) AS conversas, COUNT(*) AS chamadas,
+                  SUM(u.input_tokens + u.cache_write_tokens + u.cache_read_tokens) AS tokens_entrada,
+                  SUM(u.output_tokens) AS tokens_saida, SUM(u.cost_usd) AS custo_usd"""
+        async with get_pool().acquire() as conn:
+            total = await conn.fetchrow(f"SELECT {cols} FROM ai_usage u WHERE u.created_at > {since}")
+            by_company = await conn.fetch(
+                f"""SELECT u.company AS chave, {cols} FROM ai_usage u WHERE u.created_at > {since}
+                    GROUP BY u.company ORDER BY custo_usd DESC""")
+            by_user = await conn.fetch(
+                f"""SELECT u.user_email AS chave, {cols} FROM ai_usage u WHERE u.created_at > {since}
+                    GROUP BY u.user_email ORDER BY custo_usd DESC LIMIT 100""")
+            by_conv = await conn.fetch(
+                f"""SELECT u.conversation_id, MAX(u.user_email) AS user_email,
+                           COALESCE(MAX(c.title), '(conversa apagada)') AS titulo,
+                           MIN(u.created_at) AS inicio, {cols}
+                    FROM ai_usage u LEFT JOIN ai_conversations c ON c.id = u.conversation_id
+                    WHERE u.created_at > {since}
+                    GROUP BY u.conversation_id ORDER BY custo_usd DESC LIMIT 100""")
+
+        def row(r):
+            d = dict(r)
+            for k in ("custo_usd",):
+                d[k] = float(d[k] or 0)
+            d["custo_brl"] = round(d["custo_usd"] * USD_BRL, 2)
+            for k in ("tokens_entrada", "tokens_saida"):
+                d[k] = int(d[k] or 0)
+            if "conversation_id" in d:
+                d["conversation_id"] = str(d["conversation_id"]) if d["conversation_id"] else None
+            if "inicio" in d:
+                d["inicio"] = _iso(d["inicio"])
+            return d
+
+        return {"days": days, "usd_brl": USD_BRL, "total": row(total),
+                "by_company": [row(r) for r in by_company], "by_user": [row(r) for r in by_user],
+                "by_conversation": [row(r) for r in by_conv]}
 
     @router.post("/conversations/{conv_id}/messages")
     async def send_message(conv_id: str, request: Request, user: dict = Depends(require_user)):
@@ -903,6 +1004,36 @@ def build_router(*, get_pool: Callable, current_user: Callable, put_object: Call
         return StreamingResponse(
             iter([data]), media_type="application/octet-stream",
             headers={"Content-Disposition": content_disposition(_display_name(row["original_name"]), True),
+                     "X-Content-Type-Options": "nosniff"})
+
+    @router.get("/messages/{message_id}/files.zip")
+    async def download_message_zip(message_id: int, user: dict = Depends(require_user)):
+        """Todos os arquivos de uma mensagem num .zip só (ex.: .rtm + .lab),
+        para o navegador não pedir permissão de "vários downloads"."""
+        async with get_pool().acquire() as conn:
+            rows = await conn.fetch(
+                """SELECT f.original_name, f.storage_key, c.user_email, c.title
+                   FROM ai_files f JOIN ai_conversations c ON c.id = f.conversation_id
+                   WHERE f.message_id=$1 ORDER BY f.id""", message_id)
+        if not rows or (rows[0]["user_email"] != user["email"] and not user.get("is_admin")):
+            raise HTTPException(404, "Arquivos não encontrados")
+        buf = io.BytesIO()
+        used = set()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for r in rows:
+                name = _safe_name(r["original_name"])
+                base, ext = os.path.splitext(name)
+                n = 2
+                while name in used:
+                    name = f"{base}_{n}{ext}"; n += 1
+                used.add(name)
+                zf.writestr(name, await run_in_threadpool(get_object, r["storage_key"]))
+        main = next((os.path.splitext(_safe_name(r["original_name"]))[0] for r in rows
+                     if r["original_name"].lower().endswith(".rtm")), None)
+        zip_name = f"{main or 'arquivos'}.zip"
+        return StreamingResponse(
+            iter([buf.getvalue()]), media_type="application/zip",
+            headers={"Content-Disposition": content_disposition(zip_name, True),
                      "X-Content-Type-Options": "nosniff"})
 
     @router.post("/skill")

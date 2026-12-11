@@ -395,6 +395,15 @@ textarea.finput{resize:vertical;min-height:72px}
 .chat-input-foot{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap;font-size:var(--font-size-xs);color:var(--color-gray-500)}
 .chat-admin-box{border-top:1px dashed var(--glass-border);padding:var(--space-4) var(--space-6);display:none;flex-direction:column;gap:var(--space-3)}
 .chat-admin-box.open{display:flex}
+.usage-body{max-height:45vh;overflow:auto;font-size:var(--font-size-sm);color:var(--color-gray-300)}
+.usage-body table{width:100%;border-collapse:collapse;margin:var(--space-2) 0 var(--space-4)}
+.usage-body th,.usage-body td{padding:6px 8px;border-bottom:1px solid var(--glass-border);text-align:left;white-space:nowrap}
+.usage-body td.n,.usage-body th.n{text-align:right}
+.usage-body td.t{white-space:normal;min-width:180px}
+.usage-body h5{font-size:var(--font-size-sm);color:var(--color-gray-200);margin-top:var(--space-2)}
+.usage-kpis{display:flex;gap:var(--space-6);flex-wrap:wrap;margin:var(--space-2) 0}
+.usage-kpis b{display:block;font-size:20px;color:#fff}
+.msg-cost{font-size:12px;color:var(--color-gray-400);text-align:right;padding:0 4px}
 .chat-admin-box h4{font-size:var(--font-size-sm);color:var(--color-gray-300)}
 .empty-cta{margin-top:var(--space-5)}
 #chat-list-toggle{display:none}
@@ -666,9 +675,20 @@ textarea.finput{resize:vertical;min-height:72px}
     <div class="mhead">
       <h2>✨ Criar meu relatório</h2>
       <div class="chat-head-actions">
+        <button class="btn btn-ghost btn-sm" data-admin onclick="toggleUsageBox()">📊 Custos da IA</button>
         <button class="btn btn-ghost btn-sm" data-admin onclick="toggleSkillBox()">⚙ Skill da IA</button>
         <button class="mclose" onclick="closeChat()">✕</button>
       </div>
+    </div>
+    <div class="chat-admin-box" id="chat-usage-box">
+      <div style="display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap">
+        <h4 style="flex:1">Gasto com a IA</h4>
+        <div class="sel-wrap"><select class="finput" id="usage-days" onchange="loadUsage()" style="min-width:150px">
+          <option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option><option value="365">Último ano</option>
+        </select></div>
+      </div>
+      <div id="usage-body" class="usage-body"></div>
     </div>
     <div class="chat-admin-box" id="chat-skill-box">
       <h4>Skill usada pela IA</h4>
@@ -900,7 +920,7 @@ async function boot() {
 }
 function applyAdminUI() {
   const u = document.getElementById('nav-user');
-  if (u) u.textContent = ME.email ? (ME.email + (ME.is_admin ? ' · admin' : '')) : '';
+  if (u) u.textContent = ME.email ? (ME.email + (ME.is_admin ? ' · admin' : (ME.is_client ? ' · cliente' : ''))) : '';
   document.querySelectorAll('[data-admin]').forEach(el => { el.style.display = ME.is_admin ? '' : 'none'; });
   document.querySelectorAll('[data-logged]').forEach(el => { el.style.display = ME.email ? '' : 'none'; });
 }
@@ -1704,7 +1724,8 @@ function renderThread() {
   const mine = c.user_email === ME.email;
   th.innerHTML = c.messages.map(m => {
     const files = (m.files||[]).length ? `<div class="msg-files">${m.files.map(f =>
-      `<a class="btn btn-secondary btn-sm msg-file" href="${API}${esc(f.download_url)}" download>${fIcon('', f.name)} ${esc(f.name)}</a>`).join('')}</div>` : '';
+      `<a class="btn btn-secondary btn-sm msg-file" href="${API}${esc(f.download_url)}" download>${fIcon('', f.name)} ${esc(f.name)}</a>`).join('')}${
+      m.files.length > 1 ? `<a class="btn btn-primary btn-sm msg-file" href="${API}/api/ai/messages/${encodeURIComponent(m.id)}/files.zip" download title="Baixa todos os arquivos desta resposta num .zip">⬇ Baixar todos (.zip)</a>` : ''}</div>` : '';
     if (m.role === 'note') return `<div class="msg msg-note">${esc(m.text)}</div>`;
     if (m.role === 'user') {
       const who = mine ? '' : `<div class="msg-who" style="color:rgba(255,255,255,.75)">${esc(m.author||c.user_email)}</div>`;
@@ -1717,6 +1738,8 @@ function renderThread() {
     '<div class="chat-typing"><span class="spin"></span>A IA está trabalhando no seu relatório… isso pode levar alguns minutos.</div>');
   if (c.published_report_id) th.insertAdjacentHTML('beforeend',
     `<div class="msg msg-note">✓ Este relatório já foi publicado no repositório. <a onclick="goToReport('${esc(c.published_report_id)}')">Ver relatório</a></div>`);
+  if (ME.is_admin && typeof c.cost_usd === 'number') th.insertAdjacentHTML('beforeend',
+    `<div class="msg-cost">📊 Custo de IA desta conversa: ${fmtUsd(c.cost_usd)}</div>`);
   th.scrollTop = th.scrollHeight;
   updateChatControls();
 }
@@ -1930,6 +1953,38 @@ async function publishFromChat() {
   finally { btn.disabled = false; }
 }
 
+function toggleUsageBox() {
+  const box = document.getElementById('chat-usage-box');
+  box.classList.toggle('open');
+  if (box.classList.contains('open')) loadUsage();
+}
+const fmtUsd = v => 'US$ ' + (v||0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtBrl = v => 'R$ ' + (v||0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtTok = v => (v||0) >= 1e6 ? ((v/1e6).toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' mi') : (v||0).toLocaleString('pt-BR');
+async function loadUsage() {
+  const el = document.getElementById('usage-body');
+  el.textContent = 'Carregando…';
+  try {
+    const d = await api('/api/ai/usage?days=' + encodeURIComponent(document.getElementById('usage-days').value));
+    const t = d.total;
+    const table = (rows, first, label) => rows.length ? `<table><tr><th>${first}</th><th class="n">Conversas</th>
+        <th class="n">Chamadas</th><th class="n">Tokens (entrada / saída)</th><th class="n">Custo</th><th class="n">Média/conversa</th></tr>
+      ${rows.map(r => `<tr><td class="t">${label(r)}</td><td class="n">${r.conversas}</td><td class="n">${r.chamadas}</td>
+        <td class="n">${fmtTok(r.tokens_entrada)} / ${fmtTok(r.tokens_saida)}</td>
+        <td class="n">${fmtUsd(r.custo_usd)}<br><span style="color:var(--color-gray-500)">${fmtBrl(r.custo_brl)}</span></td>
+        <td class="n">${fmtUsd(r.conversas ? r.custo_usd / r.conversas : 0)}</td></tr>`).join('')}</table>`
+      : '<p>Nenhum uso no período.</p>';
+    el.innerHTML = `<div class="usage-kpis">
+        <div><b>${fmtUsd(t.custo_usd)}</b>${fmtBrl(t.custo_brl)} no período</div>
+        <div><b>${t.conversas||0}</b>conversas</div>
+        <div><b>${fmtUsd(t.conversas ? t.custo_usd / t.conversas : 0)}</b>média por conversa</div></div>
+      <h5>Por empresa (domínio do e-mail)</h5>${table(d.by_company, 'Empresa', r => esc(r.chave||'?'))}
+      <h5>Por pessoa</h5>${table(d.by_user, 'Pessoa', r => esc(r.chave))}
+      <h5>Por conversa (as mais caras)</h5>${table(d.by_conversation, 'Conversa', r =>
+        `${esc(r.titulo)}<br><span style="color:var(--color-gray-500)">${esc(r.user_email||'')} · ${r.inicio ? new Date(r.inicio).toLocaleDateString('pt-BR') : ''}</span>`)}
+      <p style="color:var(--color-gray-500)">Custo calculado pelos tokens de cada resposta, com o preço da API. Reais na cotação de R$ ${d.usd_brl.toLocaleString('pt-BR')} por dólar. O tempo de execução de código fica na cota gratuita mensal.</p>`;
+  } catch(e) { el.textContent = errText(e, 'Não foi possível carregar os custos'); }
+}
 function toggleSkillBox() { document.getElementById('chat-skill-box').classList.toggle('open'); renderSkillInfo(); }
 function renderSkillInfo() {
   const el = document.getElementById('chat-skill-info'), st = AI.status;

@@ -64,6 +64,11 @@ services:
       ADMIN_EMAILS:          ${ADMIN_EMAILS:-fernandaferreira@wmi.solutions}
       MAX_UPLOAD_MB:         ${MAX_UPLOAD_MB:-50}
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET}
+      # Domínios da casa; e-mail de outro domínio entra como "cliente".
+      INTERNAL_DOMAINS:      ${INTERNAL_DOMAINS:-wmi.solutions,arcadeagroup.com}
+      AI_DAILY_MSG_LIMIT:    ${AI_DAILY_MSG_LIMIT:-40}
+      AI_CLIENT_DAILY_MSG_LIMIT: ${AI_CLIENT_DAILY_MSG_LIMIT:-40}
+      AI_USD_BRL:            ${AI_USD_BRL:-5.50}
       # Chave da API da Anthropic (chat "Criar meu relatório"). Vazia = IA desligada.
       ANTHROPIC_API_KEY:     ${ANTHROPIC_API_KEY:-}
     mem_limit: 512m

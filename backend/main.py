@@ -46,6 +46,10 @@ APP_ENV        = os.environ.get("APP_ENV", "production").lower()
 DEV_USER_EMAIL = os.environ.get("DEV_USER_EMAIL")
 # E-mails que recebem papel admin automaticamente (separados por vírgula).
 ADMIN_EMAILS   = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+# Domínios de e-mail da casa. Quem entra com outro domínio (convidado Microsoft de
+# um cliente) vira 'cliente': lê/baixa o repositório e usa o chat, nunca é admin.
+INTERNAL_DOMAINS = {d.strip().lower().lstrip("@") for d in
+                    os.environ.get("INTERNAL_DOMAINS", "wmi.solutions,arcadeagroup.com").split(",") if d.strip()}
 # Tamanho máximo de upload por arquivo.
 MAX_UPLOAD_MB    = int(os.environ.get("MAX_UPLOAD_MB", "50"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
@@ -153,7 +157,7 @@ CREATE TABLE IF NOT EXISTS report_files (
 -- Papéis de usuário (autorização). Chave = e-mail do SSO.
 CREATE TABLE IF NOT EXISTS user_roles (
     email      TEXT PRIMARY KEY,
-    role       TEXT NOT NULL DEFAULT 'user',  -- 'user' | 'admin'
+    role       TEXT NOT NULL DEFAULT 'user',  -- 'user' | 'admin' | 'cliente'
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -203,10 +207,13 @@ async def current_user_optional(request: Request) -> dict:
     email = email.strip().lower()
     name = request.headers.get("x-auth-request-user") or email
 
+    domain = email.rsplit("@", 1)[-1]
+    is_client = domain not in INTERNAL_DOMAINS and email not in ADMIN_EMAILS
+
     async with db_pool.acquire() as conn:
         row = await conn.fetchrow("SELECT role FROM user_roles WHERE email=$1", email)
         if row is None:
-            role = "admin" if email in ADMIN_EMAILS else "user"
+            role = "admin" if email in ADMIN_EMAILS else ("cliente" if is_client else "user")
             await conn.execute(
                 """INSERT INTO user_roles (email, role) VALUES ($1, $2)
                    ON CONFLICT (email) DO NOTHING""",
@@ -214,8 +221,12 @@ async def current_user_optional(request: Request) -> dict:
             )
         else:
             role = row["role"]
+    # Cliente nunca vira admin, mesmo que alguém mude o papel no banco.
+    if is_client:
+        role = "cliente"
 
-    return {"email": email, "name": name, "role": role, "is_admin": role == "admin", "anonymous": False}
+    return {"email": email, "name": name, "role": role, "is_admin": role == "admin",
+            "is_client": is_client, "company": domain, "anonymous": False}
 
 
 async def require_admin(user: dict = Depends(current_user_optional)) -> dict:

@@ -68,6 +68,11 @@ services:
       ADMIN_EMAILS:      ${ADMIN_EMAILS}
       MAX_UPLOAD_MB:     ${MAX_UPLOAD_MB}
       INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET}
+      # Domínios da casa; e-mail de outro domínio entra como "cliente".
+      INTERNAL_DOMAINS:      ${INTERNAL_DOMAINS:-wmi.solutions,arcadeagroup.com}
+      AI_DAILY_MSG_LIMIT:    ${AI_DAILY_MSG_LIMIT:-40}
+      AI_CLIENT_DAILY_MSG_LIMIT: ${AI_CLIENT_DAILY_MSG_LIMIT:-40}
+      AI_USD_BRL:            ${AI_USD_BRL:-5.50}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "8000:8000"
