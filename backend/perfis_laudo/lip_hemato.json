@@ -1,0 +1,17 @@
+{
+  "nome": "LIP (HEMATO)",
+  "fonte": "Courier New",
+  "titulo": {"tamanho": 14, "negrito": true},
+  "cabecalho": {
+    "tamanho": 8,
+    "rotulo_negrito": false,
+    "valor_negrito": false,
+    "ordem": ["coleta", "material", "metodo"],
+    "rotulos": {"coleta": "Data Coleta:", "material": "Material:", "metodo": "Método:"}
+  },
+  "resultado": {"tamanho": 12, "rotulo_negrito": false, "valor_negrito": true, "unidade_negrito": false},
+  "anteriores": {"tamanho": 8, "tabulacoes": [6243, 7662, 9081]},
+  "referencia": {"tamanho": 8, "rotulo": "Valor de Referência:", "rotulo_negrito": false, "posicao": "abaixo"},
+  "observacao": {"tamanho": 8},
+  "linha_em_branco": 10
+}

@@ -13,7 +13,8 @@ USER appuser
 WORKDIR /app
 
 COPY --from=builder /root/.local /home/appuser/.local
-COPY --chown=appuser:appuser main.py ai_chat.py ./
+COPY --chown=appuser:appuser main.py ai_chat.py laudos_padrao.py padroniza_laudos.py ./
+COPY --chown=appuser:appuser perfis_laudo ./perfis_laudo
 
 ENV PATH=/home/appuser/.local/bin:$PATH
 

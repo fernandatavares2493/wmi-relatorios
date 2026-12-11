@@ -26,6 +26,7 @@ import pypdfium2 as pdfium
 from PIL import Image
 
 import ai_chat
+import laudos_padrao
 
 # ──────────────────────────────────────────
 # CONFIG (via env vars)
@@ -853,3 +854,4 @@ ai_router = ai_chat.build_router(
     content_disposition=content_disposition,
 )
 app.include_router(ai_router)
+app.include_router(laudos_padrao.build_router(current_user=current_user_optional))

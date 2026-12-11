@@ -1,0 +1,14 @@
+{
+  "nome": "Exemplo Arial (referência ao lado)",
+  "fonte": "Arial",
+  "titulo": {"tamanho": 12, "negrito": true},
+  "cabecalho": {
+    "tamanho": 9,
+    "rotulo_negrito": true,
+    "valor_negrito": false,
+    "ordem": ["material", "metodo", "coleta"],
+    "rotulos": {"coleta": "Coletado em:", "material": "Material:", "metodo": "Método:"}
+  },
+  "resultado": {"tamanho": 11, "rotulo_negrito": false, "valor_negrito": true, "unidade_negrito": false},
+  "referencia": {"tamanho": 9, "rotulo": "Valores de Referência:", "rotulo_negrito": true, "posicao": "ao_lado"}
+}

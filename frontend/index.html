@@ -425,6 +425,57 @@ textarea.finput{resize:vertical;min-height:72px}
   #chat-list-toggle{display:inline-flex}
   .msg{max-width:95%}
 }
+/* ── Padronizar laudos ───────────────────────────── */
+.modal-laudos{max-width:1320px;height:90vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-laudos .mhead{margin-bottom:var(--space-4)}
+.ld-wrap{flex:1;min-height:0;display:grid;grid-template-columns:400px 1fr;gap:var(--space-5);padding:0 var(--space-8) var(--space-6)}
+.ld-side{overflow-y:auto;padding-right:var(--space-2);display:flex;flex-direction:column;gap:var(--space-4)}
+.ld-card{background:var(--glass-bg);border:1px solid var(--glass-border);border-radius:var(--radius-lg);padding:var(--space-4)}
+.ld-card h3{font-size:var(--font-size-base);font-weight:600;margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2)}
+.ld-card h3 .n{width:22px;height:22px;border-radius:50%;background:var(--gradient-brand);display:inline-flex;align-items:center;justify-content:center;font-size:var(--font-size-xs);font-weight:700}
+.ld-card.off{opacity:.45;pointer-events:none}
+.ld-row{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--space-2)}
+.ld-row .finput{padding:var(--space-2) var(--space-3);font-size:var(--font-size-sm)}
+.ld-hint{font-size:var(--font-size-xs);color:var(--color-gray-400);line-height:1.5}
+.ld-ok{font-size:var(--font-size-sm);color:#6EE7B7}
+.ld-aviso{font-size:var(--font-size-xs);color:#FCD34D;background:var(--color-warning-light);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);margin:var(--space-2) 0}
+.ld-grupo{border-top:1px solid var(--glass-border);padding-top:var(--space-3);margin-top:var(--space-3)}
+.ld-grupo>b{display:block;font-size:var(--font-size-sm);font-weight:600;color:var(--color-gray-300);margin-bottom:var(--space-2)}
+.ld-f{display:flex;align-items:center;gap:var(--space-2);font-size:var(--font-size-xs);color:var(--color-gray-300)}
+.ld-f input[type=number]{width:64px}
+.ld-f input[type=checkbox]{accent-color:var(--color-blue-500);width:15px;height:15px}
+.ld-ordem{display:flex;gap:var(--space-2);align-items:center;margin-bottom:var(--space-2)}
+.ld-ordem .finput{flex:1}
+.ld-ordem button{padding:2px 8px}
+.ld-main{min-width:0;display:flex;flex-direction:column;background:var(--glass-bg);border:1px solid var(--glass-border);border-radius:var(--radius-lg);overflow:hidden}
+.ld-tabs{display:flex;gap:var(--space-1);padding:var(--space-3) var(--space-4) 0;border-bottom:1px solid var(--glass-border)}
+.ld-tab{padding:var(--space-2) var(--space-4);font-size:var(--font-size-sm);color:var(--color-gray-400);cursor:pointer;border-bottom:2px solid transparent}
+.ld-tab.active{color:#fff;border-color:var(--color-blue-400)}
+.ld-pane{flex:1;overflow:auto;padding:var(--space-4);display:none}
+.ld-pane.active{display:block}
+.ld-papel{background:#fff;color:#000;width:720px;padding:28px 34px;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.4);white-space:pre;overflow:hidden}
+.ld-linha{line-height:1.2;min-height:1px}
+.ld-linha.regra{opacity:.35}
+.ld-par{display:flex;flex-wrap:wrap;gap:var(--space-3)}
+.ld-par .ld-papel{zoom:.5}
+.ld-lay h4{font-size:var(--font-size-xs);color:var(--color-gray-400);font-weight:500;margin-bottom:var(--space-1)}
+.ld-lay{margin-bottom:var(--space-6)}
+.ld-lay-head{display:flex;gap:var(--space-2);align-items:center;margin-bottom:var(--space-2);font-size:var(--font-size-sm)}
+.ld-badge{font-size:var(--font-size-xs);padding:2px 8px;border-radius:var(--radius-full);border:1px solid}
+.ld-badge.alterar{color:#93C5FD;border-color:rgba(96,165,250,.4)}
+.ld-badge.ja_padrao{color:#6EE7B7;border-color:rgba(16,185,129,.4)}
+.ld-badge.revisar{color:#FCD34D;border-color:rgba(245,158,11,.4)}
+.ld-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-3);margin-bottom:var(--space-4)}
+.ld-kpi{background:rgba(255,255,255,.03);border:1px solid var(--glass-border);border-radius:var(--radius-md);padding:var(--space-3)}
+.ld-kpi b{display:block;font-size:var(--font-size-2xl);font-weight:700}
+.ld-kpi span{font-size:var(--font-size-xs);color:var(--color-gray-400)}
+.ld-tab-lista{width:100%;border-collapse:collapse;font-size:var(--font-size-sm)}
+.ld-tab-lista th{text-align:left;font-size:var(--font-size-xs);color:var(--color-gray-400);font-weight:500;padding:var(--space-2);border-bottom:1px solid var(--glass-border)}
+.ld-tab-lista td{padding:var(--space-2);border-bottom:1px solid rgba(255,255,255,.04)}
+.ld-tab-lista tr.click{cursor:pointer}
+.ld-tab-lista tr.click:hover td{background:var(--glass-bg-hover)}
+.ld-sql{font-family:Consolas,monospace;font-size:var(--font-size-xs);background:rgba(0,0,0,.35);border-radius:var(--radius-md);padding:var(--space-3);white-space:pre-wrap;margin:var(--space-2) 0;color:var(--color-gray-300)}
+@media (max-width:1100px){.ld-wrap{grid-template-columns:1fr;overflow-y:auto}.ld-main{min-height:70vh}}
 </style>
 </head>
 <body>
@@ -440,6 +491,7 @@ textarea.finput{resize:vertical;min-height:72px}
       <div class="nav-actions">
         <span class="nav-user" id="nav-user" style="font-size:var(--font-size-xs);color:var(--color-gray-400)"></span>
         <button class="btn btn-secondary btn-sm" data-logged onclick="openChat()">✨ Criar meu relatório</button>
+        <button class="btn btn-ghost btn-sm" data-interno onclick="ldAbrir()">🧾 Padronizar laudos</button>
         <button class="btn btn-ghost btn-sm" data-admin onclick="openCatModal()">⚙ Categorias</button>
         <button class="btn btn-ghost btn-sm" data-admin onclick="openUpload('single')">+ Individual</button>
         <button class="btn btn-primary btn-md" data-admin onclick="openUpload('batch')">⬆ Importar em Lote</button>
@@ -751,6 +803,79 @@ textarea.finput{resize:vertical;min-height:72px}
   </div>
 </div>
 
+<div class="overlay" id="ov-laudos">
+  <div class="modal modal-laudos">
+    <div class="mhead">
+      <h2>🧾 Padronizar laudos</h2>
+      <button class="mclose" onclick="closeOv('ov-laudos')">✕</button>
+    </div>
+    <div class="ld-wrap">
+      <aside class="ld-side">
+        <div class="ld-card">
+          <h3><span class="n">1</span>Modelos do cliente</h3>
+          <div class="ld-hint">No SSMS do cliente, deixe <b>XML data = Unlimited</b> (Tools › Options › Query Results › SQL Server › Results to Grid), rode a consulta, clique no link do resultado e salve como .xml.</div>
+          <div class="ld-sql" id="ld-sql">SELECT EXAME, ID_TIPO, LAYOUT, LAYOUT_CONDICAO, LAYOUT_CONDICAO2,
+       LAYOUT_CONDICAO3, LAYOUT_CONDICAO4
+  FROM MODELO_LAUDO FOR XML PATH('m'), ROOT('modelos')</div>
+          <div class="ld-row"><button class="btn btn-ghost btn-xs" onclick="ldCopiaSql()">📋 Copiar consulta</button></div>
+          <div class="ld-row"><input class="finput" id="ld-cliente" placeholder="Nome do cliente (ex.: HEMATO)" style="flex:1"></div>
+          <div class="ld-row"><input type="file" class="finput" id="ld-xml" accept=".xml" style="flex:1;min-width:0"></div>
+          <div class="ld-row"><button class="btn btn-primary btn-sm" id="ld-btn-xml" onclick="ldEnviaXml()">⬆ Carregar modelos</button></div>
+          <div id="ld-sessao-info"></div>
+        </div>
+
+        <div class="ld-card">
+          <h3><span class="n">2</span>Padrão do laudo</h3>
+          <div class="ld-row">
+            <div class="sel-wrap" style="flex:1"><select class="finput" id="ld-preset" onchange="ldUsaPreset()" style="width:100%"></select></div>
+          </div>
+          <div class="ld-row">
+            <input class="finput" id="ld-exame-modelo" list="ld-exames" placeholder="Exame modelo (ex.: LIP)" style="flex:1;min-width:0">
+            <button class="btn btn-secondary btn-xs" onclick="ldPerfilDoExame()">Copiar padrão</button>
+          </div>
+          <div class="ld-row">
+            <button class="btn btn-ghost btn-xs" onclick="document.getElementById('ld-rtf').click()">De um .rtf</button>
+            <button class="btn btn-ghost btn-xs" onclick="document.getElementById('ld-json').click()">Abrir .json</button>
+            <button class="btn btn-ghost btn-xs" onclick="ldSalvaJson()">Salvar .json</button>
+            <input type="file" id="ld-rtf" accept=".rtf" hidden onchange="ldPerfilDoRtf(this)">
+            <input type="file" id="ld-json" accept=".json" hidden onchange="ldAbreJson(this)">
+          </div>
+          <div id="ld-avisos"></div>
+          <div id="ld-form" oninput="ldMudou()" onchange="ldMudou()"></div>
+        </div>
+
+        <div class="ld-card off" id="ld-card-3">
+          <h3><span class="n">3</span>Aplicar em todos</h3>
+          <div class="ld-hint" style="margin-bottom:var(--space-3)">Analisa todos os layouts do XML com o padrão acima. Nada é alterado no cliente: você baixa os scripts e roda no SSMS.</div>
+          <div class="ld-row">
+            <button class="btn btn-primary btn-sm" id="ld-btn-analisar" onclick="ldAnalisar()">▶ Analisar todos</button>
+            <button class="btn btn-secondary btn-sm" id="ld-btn-pacote" onclick="ldBaixaPacote()" disabled>⬇ Baixar pacote (.zip)</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="ld-main">
+        <div class="ld-tabs">
+          <div class="ld-tab active" data-pane="amostra" onclick="ldAba('amostra')">Amostra</div>
+          <div class="ld-tab" data-pane="exame" onclick="ldAba('exame')">Exame do cliente</div>
+          <div class="ld-tab" data-pane="resultado" onclick="ldAba('resultado')">Resultado</div>
+        </div>
+        <div class="ld-pane active" id="ld-pane-amostra"></div>
+        <div class="ld-pane" id="ld-pane-exame">
+          <div class="ld-row" style="margin-bottom:var(--space-4)">
+            <input class="finput" id="ld-exame-ver" list="ld-exames" placeholder="Código do exame (ex.: GGT)" style="max-width:260px"
+                   onkeydown="if(event.key==='Enter')ldVerExame()">
+            <button class="btn btn-secondary btn-sm" onclick="ldVerExame()">Ver antes e depois</button>
+          </div>
+          <div id="ld-exame-body"><div class="ld-hint">Carregue os modelos do cliente (passo 1) e digite um exame.</div></div>
+        </div>
+        <div class="ld-pane" id="ld-pane-resultado"><div class="ld-hint">Clique em “Analisar todos” (passo 3).</div></div>
+      </section>
+    </div>
+    <datalist id="ld-exames"></datalist>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -923,6 +1048,7 @@ function applyAdminUI() {
   if (u) u.textContent = ME.email ? (ME.email + (ME.is_admin ? ' · admin' : (ME.is_client ? ' · cliente' : ''))) : '';
   document.querySelectorAll('[data-admin]').forEach(el => { el.style.display = ME.is_admin ? '' : 'none'; });
   document.querySelectorAll('[data-logged]').forEach(el => { el.style.display = ME.email ? '' : 'none'; });
+  document.querySelectorAll('[data-interno]').forEach(el => { el.style.display = (ME.email && !ME.is_client) ? '' : 'none'; });
 }
 
 // ── REPORTS ────────────────────────────────────────────────
@@ -2011,6 +2137,372 @@ async function uploadSkill() {
     toast(`Skill "${r.name}" enviada (${r.files} arquivos)` + (r.sync_error ? ' · erro ao sincronizar' : ''), r.sync_error ? 'err' : 'ok');
     AI.status = await api('/api/ai/status'); renderChatNotice();
   } catch(e) { toast(errText(e, 'Não foi possível enviar a skill'), 'err'); }
+}
+
+// ── PADRONIZAR LAUDOS ──────────────────────────────────────
+let LD = {iniciado:false, padrao:null, perfis:[], perfil:null, sessao:null, exames:[], resultado:null,
+          aba:'amostra', timer:null, exameAtual:''};
+const LD_FONTES = ['Courier New','Arial','Times New Roman','Calibri','Verdana','Tahoma','Segoe UI'];
+const LD_CAMPOS = {coleta:'Data Coleta', material:'Material', metodo:'Método'};
+const LD_COLUNAS = {LAYOUT:'Principal', LAYOUT_CONDICAO:'Condição 1', LAYOUT_CONDICAO2:'Condição 2',
+                    LAYOUT_CONDICAO3:'Condição 3', LAYOUT_CONDICAO4:'Condição 4'};
+const LD_SITUACAO = {alterar:'Vai mudar', ja_padrao:'Já no padrão', revisar:'Ajuste manual'};
+
+async function ldApi(path, body, isForm) {
+  const opts = body === undefined ? {} : {method:'POST', body: isForm ? body : JSON.stringify(body),
+                                          headers: isForm ? {} : {'Content-Type':'application/json'}};
+  const r = await fetch(API + '/api/laudos' + path, opts);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch(e) {}
+    throw new Error(msg);
+  }
+  return r;
+}
+
+async function ldAbrir() {
+  openOv('ov-laudos');
+  if (LD.iniciado) return;
+  try {
+    const d = await (await ldApi('/perfis')).json();
+    LD.padrao = d.padrao; LD.perfis = d.perfis;
+    const sel = document.getElementById('ld-preset');
+    sel.innerHTML = '<option value="">Partir de um padrão pronto…</option>' +
+      d.perfis.map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('');
+    const lip = d.perfis.find(p => p.id === 'lip_hemato');
+    LD.perfil = JSON.parse(JSON.stringify(lip ? lip.perfil : d.padrao));
+    if (lip) sel.value = 'lip_hemato';
+    ldPreencheForm();
+    LD.iniciado = true;
+    ldAtualizaAmostra();
+  } catch(e) { toast('Erro ao abrir: ' + e.message, 'err'); }
+}
+
+function ldAba(nome) {
+  LD.aba = nome;
+  document.querySelectorAll('.ld-tab').forEach(t => t.classList.toggle('active', t.dataset.pane === nome));
+  document.querySelectorAll('.ld-pane').forEach(p => p.classList.toggle('active', p.id === 'ld-pane-' + nome));
+}
+
+function ldCopiaSql() {
+  navigator.clipboard.writeText(document.getElementById('ld-sql').textContent)
+    .then(() => toast('Consulta copiada'), () => toast('Não foi possível copiar', 'err'));
+}
+
+// ── formulário do perfil ──
+function ldNum(id, v, passo) { return `<input type="number" class="finput" id="${id}" value="${esc(v)}" min="4" max="72" step="${passo||0.5}">`; }
+function ldChk(id, v, txt) { return `<label class="ld-f"><input type="checkbox" id="${id}" ${v?'checked':''}>${txt}</label>`; }
+
+function ldPreencheForm() {
+  const p = LD.perfil, c = p.cabecalho, r = p.resultado, ref = p.referencia;
+  const fontes = LD_FONTES.includes(p.fonte) ? LD_FONTES : [p.fonte, ...LD_FONTES];
+  document.getElementById('ld-form').innerHTML = `
+    <div class="ld-grupo"><b>Geral</b>
+      <div class="ld-row">
+        <label class="ld-f">Fonte <span class="sel-wrap"><select class="finput" id="ld-fonte">${fontes.map(f =>
+          `<option ${f===p.fonte?'selected':''}>${esc(f)}</option>`).join('')}</select></span></label>
+        <label class="ld-f">Linha em branco ${ldNum('ld-branco', p.linha_em_branco)}</label>
+      </div>
+    </div>
+    <div class="ld-grupo"><b>Título</b>
+      <div class="ld-row"><label class="ld-f">Tamanho ${ldNum('ld-tit-tam', p.titulo.tamanho)}</label>${ldChk('ld-tit-neg', p.titulo.negrito, 'Negrito')}</div>
+    </div>
+    <div class="ld-grupo"><b>Data Coleta, Material e Método</b>
+      <div class="ld-row"><label class="ld-f">Tamanho ${ldNum('ld-cab-tam', c.tamanho)}</label>
+        ${ldChk('ld-cab-rn', c.rotulo_negrito, 'Rótulo em negrito')}${ldChk('ld-cab-vn', c.valor_negrito, 'Valor em negrito')}</div>
+      <div class="ld-hint" style="margin-bottom:var(--space-2)">Um por linha, nesta ordem (use as setas). O texto é o rótulo que aparece no laudo.</div>
+      <div id="ld-ordem">${c.ordem.map((k, i) => `
+        <div class="ld-ordem" data-campo="${k}">
+          <input class="finput" value="${esc(c.rotulos[k])}" title="${LD_CAMPOS[k]}" style="padding:var(--space-2) var(--space-3);font-size:var(--font-size-sm)">
+          <button class="btn btn-ghost btn-xs" onclick="ldMove(${i},-1)" ${i===0?'disabled':''}>↑</button>
+          <button class="btn btn-ghost btn-xs" onclick="ldMove(${i},1)" ${i===c.ordem.length-1?'disabled':''}>↓</button>
+        </div>`).join('')}</div>
+    </div>
+    <div class="ld-grupo"><b>Linha do resultado</b>
+      <div class="ld-row"><label class="ld-f">Tamanho ${ldNum('ld-res-tam', r.tamanho)}</label></div>
+      <div class="ld-row">${ldChk('ld-res-rn', r.rotulo_negrito, 'Nome em negrito')}${ldChk('ld-res-vn', r.valor_negrito, 'Resultado em negrito')}${ldChk('ld-res-un', r.unidade_negrito, 'Unidade em negrito')}</div>
+    </div>
+    <div class="ld-grupo"><b>Resultados anteriores</b>
+      <div class="ld-row"><label class="ld-f">Tamanho ${ldNum('ld-ant-tam', p.anteriores.tamanho)}</label>
+        <label class="ld-f">Posições <input class="finput" id="ld-ant-tabs" value="${esc(p.anteriores.tabulacoes.join(', '))}" style="width:150px" title="Tabulações em twips (1 cm = 567)"></label></div>
+    </div>
+    <div class="ld-grupo"><b>Valor de referência</b>
+      <div class="ld-row"><label class="ld-f">Tamanho ${ldNum('ld-ref-tam', ref.tamanho)}</label>${ldChk('ld-ref-rn', ref.rotulo_negrito, 'Rótulo em negrito')}</div>
+      <div class="ld-row"><input class="finput" id="ld-ref-rot" value="${esc(ref.rotulo)}" style="flex:1">
+        <span class="sel-wrap"><select class="finput" id="ld-ref-pos">
+          <option value="abaixo" ${ref.posicao==='abaixo'?'selected':''}>Valor abaixo</option>
+          <option value="ao_lado" ${ref.posicao==='ao_lado'?'selected':''}>Valor ao lado</option></select></span></div>
+    </div>
+    <div class="ld-grupo"><b>Observação</b>
+      <div class="ld-row"><label class="ld-f">Tamanho ${ldNum('ld-obs-tam', p.observacao.tamanho)}</label></div>
+    </div>`;
+}
+
+function ldLeForm() {
+  const v = id => document.getElementById(id).value, n = id => Number(v(id)), b = id => document.getElementById(id).checked;
+  const p = JSON.parse(JSON.stringify(LD.perfil));
+  p.fonte = v('ld-fonte');
+  p.linha_em_branco = n('ld-branco');
+  p.titulo = {tamanho:n('ld-tit-tam'), negrito:b('ld-tit-neg')};
+  const linhas = [...document.querySelectorAll('#ld-ordem .ld-ordem')];
+  p.cabecalho = {tamanho:n('ld-cab-tam'), rotulo_negrito:b('ld-cab-rn'), valor_negrito:b('ld-cab-vn'),
+    ordem: linhas.map(l => l.dataset.campo),
+    rotulos: Object.fromEntries(linhas.map(l => [l.dataset.campo, l.querySelector('input').value]))};
+  p.resultado = {tamanho:n('ld-res-tam'), rotulo_negrito:b('ld-res-rn'), valor_negrito:b('ld-res-vn'), unidade_negrito:b('ld-res-un')};
+  p.anteriores = {tamanho:n('ld-ant-tam'), tabulacoes: v('ld-ant-tabs').split(/[,; ]+/).filter(Boolean).map(Number)};
+  p.referencia = {tamanho:n('ld-ref-tam'), rotulo:v('ld-ref-rot'), rotulo_negrito:b('ld-ref-rn'), posicao:v('ld-ref-pos')};
+  p.observacao = {tamanho:n('ld-obs-tam')};
+  return p;
+}
+
+function ldMove(i, d) {
+  LD.perfil = ldLeForm();
+  const o = LD.perfil.cabecalho.ordem;
+  [o[i], o[i+d]] = [o[i+d], o[i]];
+  ldPreencheForm();
+  ldMudou();
+}
+
+function ldMudou() {
+  LD.perfil = ldLeForm();
+  document.getElementById('ld-preset').value = '';
+  ldInvalidaResultado();
+  clearTimeout(LD.timer);
+  LD.timer = setTimeout(() => { ldAtualizaAmostra(); if (LD.exameAtual) ldVerExame(true); }, 400);
+}
+
+function ldDefinePerfil(perfil, avisos) {
+  LD.perfil = JSON.parse(JSON.stringify(perfil));
+  document.getElementById('ld-preset').value = '';
+  ldPreencheForm();
+  document.getElementById('ld-avisos').innerHTML = (avisos || []).map(a => `<div class="ld-aviso">⚠ ${esc(a)}</div>`).join('');
+  ldInvalidaResultado();
+  ldAtualizaAmostra();
+  if (LD.exameAtual) ldVerExame(true);
+}
+
+function ldUsaPreset() {
+  const id = document.getElementById('ld-preset').value;
+  const p = LD.perfis.find(x => x.id === id);
+  if (p) { ldDefinePerfil(p.perfil, []); document.getElementById('ld-preset').value = id; }
+}
+
+async function ldPerfilDoExame() {
+  const exame = document.getElementById('ld-exame-modelo').value.trim();
+  if (!LD.sessao) return toast('Carregue os modelos do cliente primeiro (passo 1)', 'err');
+  if (!exame) return toast('Digite o código do exame modelo', 'err');
+  try {
+    const d = await (await ldApi(`/sessoes/${LD.sessao.id}/perfil-do-exame`, {exame})).json();
+    ldDefinePerfil(d.perfil, d.avisos);
+    toast(`Padrão copiado do ${exame.toUpperCase()}`);
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+async function ldPerfilDoRtf(inp) {
+  const f = inp.files[0]; inp.value = '';
+  if (!f) return;
+  const fd = new FormData(); fd.append('rtf', f);
+  try {
+    const d = await (await ldApi('/perfil-do-rtf', fd, true)).json();
+    ldDefinePerfil(d.perfil, d.avisos);
+    toast('Padrão copiado do arquivo');
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+function ldAbreJson(inp) {
+  const f = inp.files[0]; inp.value = '';
+  if (!f) return;
+  f.text().then(t => {
+    const p = JSON.parse(t);
+    const base = JSON.parse(JSON.stringify(LD.padrao));
+    for (const k of Object.keys(p)) base[k] = (p[k] && typeof p[k] === 'object' && !Array.isArray(p[k])) ? {...base[k], ...p[k]} : p[k];
+    ldDefinePerfil(base, []);
+  }).catch(() => toast('Arquivo .json inválido', 'err'));
+}
+
+function ldSalvaJson() {
+  const p = ldLeForm();
+  if (LD.sessao && (!p.nome || p.nome === 'padrão')) p.nome = LD.sessao.cliente;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], {type:'application/json'}));
+  a.download = `perfil_${(p.nome || 'laudo').replace(/[^\w-]+/g, '_').toLowerCase()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ── desenho do laudo (RTF → HTML, com tabulações medidas) ──
+const LD_CTX = document.createElement('canvas').getContext('2d');
+function ldFonteCss(run) {
+  const px = run[2] * 2 / 3;
+  const reserva = /courier/i.test(run[3]) ? 'monospace' : (/times/i.test(run[3]) ? 'serif' : 'sans-serif');
+  return `${run[1] ? 'bold ' : ''}${px}px "${run[3]}", ${reserva}`;
+}
+function ldPapel(paras) {
+  const papel = document.createElement('div');
+  papel.className = 'ld-papel';
+  let regra = false;
+  for (const p of paras) {
+    const txt = p.runs.map(r => r[0]).join('');
+    if (txt.includes('//COMENTARIO E REGRA') && !txt.includes('//FINAL')) regra = true;
+    const linha = document.createElement('div');
+    linha.className = 'ld-linha' + (regra ? ' regra' : '');
+    if (txt.includes('//FINAL COMENTARIO E REGRA')) regra = false;
+    const stops = (p.tabs || []).map(t => t / 15);
+    let x = 0, alt = p.fim * 2 / 3;
+    for (const run of p.runs) {
+      alt = Math.max(alt, run[2] * 2 / 3);
+      run[0].split('\t').forEach((pedaco, i) => {
+        if (i > 0) {
+          let alvo = stops.find(s => s > x + 0.5);
+          if (alvo === undefined) alvo = (Math.floor(x / 48) + 1) * 48;
+          const sp = document.createElement('span');
+          sp.style.cssText = `display:inline-block;width:${alvo - x}px`;
+          linha.appendChild(sp);
+          x = alvo;
+        }
+        if (!pedaco) return;
+        const s = document.createElement('span');
+        s.textContent = pedaco;
+        s.style.font = ldFonteCss(run);
+        s.style.color = run[4];
+        LD_CTX.font = s.style.font;
+        x += LD_CTX.measureText(pedaco).width;
+        linha.appendChild(s);
+      });
+    }
+    linha.style.minHeight = (alt * 1.2) + 'px';
+    papel.appendChild(linha);
+  }
+  return papel;
+}
+
+async function ldAtualizaAmostra() {
+  const pane = document.getElementById('ld-pane-amostra');
+  try {
+    const d = await (await ldApi('/amostra', {perfil: LD.perfil})).json();
+    pane.innerHTML = '<div class="ld-hint" style="margin-bottom:var(--space-3)">Laudo de exemplo (glicose, valores fictícios) com o padrão escolhido.</div>';
+    pane.appendChild(ldPapel(d.paras));
+  } catch(e) {
+    pane.innerHTML = `<div class="ld-aviso">⚠ ${esc(e.message)}</div>`;
+  }
+}
+
+// ── sessão (XML do cliente) ──
+async function ldEnviaXml() {
+  const f = document.getElementById('ld-xml').files[0];
+  if (!f) return toast('Escolha o arquivo .xml', 'err');
+  const btn = document.getElementById('ld-btn-xml');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Carregando…';
+  const fd = new FormData();
+  fd.append('xml', f);
+  fd.append('cliente', document.getElementById('ld-cliente').value);
+  try {
+    const d = await (await ldApi('/sessoes', fd, true)).json();
+    LD.sessao = d; LD.exames = d.exames;
+    document.getElementById('ld-exames').innerHTML = d.exames.map(e => `<option value="${esc(e)}">`).join('');
+    document.getElementById('ld-sessao-info').innerHTML =
+      `<div class="ld-ok">✓ ${esc(d.cliente)} · ${d.layouts.toLocaleString('pt-BR')} layouts · ${d.exames.length.toLocaleString('pt-BR')} exames</div>`;
+    document.getElementById('ld-card-3').classList.remove('off');
+    ldInvalidaResultado();
+  } catch(e) { toast(e.message, 'err'); }
+  finally { btn.disabled = false; btn.innerHTML = '⬆ Carregar modelos'; }
+}
+
+async function ldVerExame(silencioso) {
+  const exame = silencioso ? LD.exameAtual : document.getElementById('ld-exame-ver').value.trim();
+  const body = document.getElementById('ld-exame-body');
+  if (!LD.sessao) { if (!silencioso) toast('Carregue os modelos do cliente primeiro (passo 1)', 'err'); return; }
+  if (!exame) return;
+  LD.exameAtual = exame;
+  document.getElementById('ld-exame-ver').value = exame;
+  if (!silencioso) { ldAba('exame'); body.innerHTML = '<span class="spin"></span>'; }
+  try {
+    const d = await (await ldApi(`/sessoes/${LD.sessao.id}/previa`, {perfil: LD.perfil, exame})).json();
+    body.innerHTML = '';
+    if (!d.layouts.length) body.innerHTML = '<div class="ld-hint">Este exame não tem layout com conteúdo.</div>';
+    for (const l of d.layouts) {
+      const bloco = document.createElement('div');
+      bloco.className = 'ld-lay';
+      bloco.innerHTML = `<div class="ld-lay-head"><b>${esc(d.exame)}</b> · ${esc(LD_COLUNAS[l.coluna] || l.coluna)}
+        <span class="ld-badge ${l.situacao}">${LD_SITUACAO[l.situacao]}</span>
+        ${l.situacao === 'revisar' ? `<span class="ld-hint">${esc(l.motivo_simples)} — ${esc(l.motivo)}</span>` : ''}</div>`;
+      const par = document.createElement('div');
+      par.className = l.depois ? 'ld-par' : '';
+      const col = (titulo, paras) => { const c = document.createElement('div'); c.innerHTML = `<h4>${titulo}</h4>`; c.appendChild(ldPapel(paras)); return c; };
+      par.appendChild(col(l.depois ? 'Antes' : 'Atual (sem alteração)', l.antes));
+      if (l.depois) par.appendChild(col('Depois', l.depois));
+      bloco.appendChild(par);
+      body.appendChild(bloco);
+    }
+  } catch(e) { body.innerHTML = `<div class="ld-aviso">⚠ ${esc(e.message)}</div>`; }
+}
+
+// ── análise geral ──
+function ldInvalidaResultado() {
+  if (!LD.resultado) return;
+  LD.resultado = null;
+  document.getElementById('ld-btn-pacote').disabled = true;
+  document.getElementById('ld-pane-resultado').innerHTML = '<div class="ld-aviso">O padrão mudou. Clique em “Analisar todos” de novo.</div>';
+}
+
+async function ldAnalisar() {
+  if (!LD.sessao) return toast('Carregue os modelos do cliente primeiro (passo 1)', 'err');
+  const btn = document.getElementById('ld-btn-analisar');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Analisando…';
+  try {
+    const d = await (await ldApi(`/sessoes/${LD.sessao.id}/analisar`, {perfil: LD.perfil})).json();
+    LD.resultado = d;
+    document.getElementById('ld-btn-pacote').disabled = false;
+    ldMostraResultado('');
+    ldAba('resultado');
+  } catch(e) { toast(e.message, 'err'); }
+  finally { btn.disabled = false; btn.innerHTML = '▶ Analisar todos'; }
+}
+
+function ldMostraResultado(filtro) {
+  const d = LD.resultado, pane = document.getElementById('ld-pane-resultado');
+  const f = (filtro || '').trim().toUpperCase();
+  const fmt = n => n.toLocaleString('pt-BR');
+  const exames = new Set(d.revisar.map(r => r.exame));
+  const rev = d.revisar.filter(r => !f || r.exame.toUpperCase().includes(f) || r.motivo_simples.toUpperCase().includes(f));
+  const alt = d.alterar.filter(r => !f || r.exame.toUpperCase().includes(f));
+  const linha = (r, motivo) => `<tr class="click" data-exame="${esc(r.exame)}" onclick="document.getElementById('ld-exame-ver').value=this.dataset.exame;ldVerExame()">
+      <td><b>${esc(r.exame)}</b></td><td>${esc(LD_COLUNAS[r.coluna] || r.coluna)}</td>${motivo ? `<td>${esc(r.motivo_simples)}</td>` : ''}</tr>`;
+  pane.innerHTML = `
+    <div class="ld-kpis">
+      <div class="ld-kpi"><b class="text-gradient">${fmt(d.alterar.length)}</b><span>layouts serão padronizados</span></div>
+      <div class="ld-kpi"><b style="color:#FCD34D">${fmt(d.revisar.length)}</b><span>para ajuste manual (${fmt(exames.size)} exames)</span></div>
+      <div class="ld-kpi"><b>${fmt(d.ja_padrao)}</b><span>já estavam no padrão</span></div>
+      <div class="ld-kpi"><b style="color:var(--color-gray-500)">${fmt(d.vazios)}</b><span>vazios (sem texto)</span></div>
+    </div>
+    <div class="ld-row" style="margin-bottom:var(--space-3)">
+      <input class="finput" id="ld-filtro" placeholder="Filtrar por exame ou motivo…" value="${esc(filtro || '')}" style="max-width:320px"
+             oninput="ldMostraResultado(this.value);const i=document.getElementById('ld-filtro');i.focus();i.setSelectionRange(i.value.length,i.value.length)">
+      <span class="ld-hint">Clique num exame para ver o antes e depois.</span>
+    </div>
+    <h4 style="font-size:var(--font-size-sm);margin:var(--space-3) 0 var(--space-2)">Ajuste manual (${fmt(rev.length)})</h4>
+    <table class="ld-tab-lista"><thead><tr><th>Exame</th><th>Layout</th><th>Motivo</th></tr></thead>
+      <tbody>${rev.slice(0, 500).map(r => linha(r, true)).join('')}</tbody></table>
+    ${rev.length > 500 ? '<div class="ld-hint">Mostrando 500; a lista completa vai no pacote (.zip).</div>' : ''}
+    <h4 style="font-size:var(--font-size-sm);margin:var(--space-5) 0 var(--space-2)">Serão padronizados (${fmt(alt.length)})</h4>
+    <table class="ld-tab-lista"><thead><tr><th>Exame</th><th>Layout</th></tr></thead>
+      <tbody>${alt.slice(0, 500).map(r => linha(r, false)).join('')}</tbody></table>
+    ${alt.length > 500 ? '<div class="ld-hint">Mostrando 500. Use o filtro para achar um exame.</div>' : ''}`;
+}
+
+async function ldBaixaPacote() {
+  const btn = document.getElementById('ld-btn-pacote');
+  btn.disabled = true;
+  try {
+    const r = await ldApi(`/sessoes/${LD.sessao.id}/pacote`);
+    const nome = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = nome ? nome[1] : 'padronizacao_laudos.zip';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch(e) { toast(e.message, 'err'); }
+  finally { btn.disabled = !LD.resultado; }
 }
 
 boot();
